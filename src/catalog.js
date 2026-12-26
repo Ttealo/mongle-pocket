@@ -152,7 +152,7 @@ export function newSettings(){
   return {guides:structuredClone(guideDefaults),origins:{},extra:{items:[],gathering:[],recipes:[]},looks:{},packs:{},profile:''}
 }
 const same=(a,b)=>JSON.stringify({...a,id:0})===JSON.stringify({...b,id:0})
-export function mergeFile(s,input,sites,recipes){
+export function mergeFile(s,input,sites,recipes,target={}){
   const f=normalizePreset(input),local=toFile(s,sites,recipes),map=new Map(),stats={added:0,reused:0,collisions:[],locked:0}
   for(const v of f.items){
     const old=local.items.find(a=>same(a,v))
@@ -163,13 +163,19 @@ export function mergeFile(s,input,sites,recipes){
     const next={...v,id}
     s.extra.items.push(next);local.items.push(next);stats.added++
   }
+  target.map=map
   const remap=a=>({...a,item:map.get(a.item)})
   for(const g of groups.slice(1))for(const v of f[g]){
     const next=structuredClone(v)
     if(g==='draws'){next.pool=v.pool.map(remap);if(v.bonus)next.bonus=remap(v.bonus)}
     if(g==='recipes'){next.ingredients=v.ingredients.map(remap);next.product=remap(v.product)}
     if(g==='gathering')next.guaranteed=v.guaranteed.map(remap)
-    if(local[g].some(a=>same(a,next))){stats.reused++;continue}
+    const existing=local[g].findIndex(a=>same(a,next))
+    if(existing>=0){
+      target.index=g==='draws'?Number(local[g][existing].id.slice(1)):existing
+      stats.reused++;continue
+    }
+    target.index=g==='draws'?s.lists.length:local[g].length
     if(local[g].some(a=>a.name===next.name))stats.collisions.push(next.name)
     next.id='u'+local[g].length
     local[g].push(next);stats.added++

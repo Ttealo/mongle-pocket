@@ -22,7 +22,7 @@ export function setup(ctx){
  widget.setVisible(false)
  widget.root.style.width='100%';widget.root.style.height='100%'
  const host=document.createElement('div')
- host.dataset.monglePocket='0.2.0'
+ host.dataset.monglePocket='0.3.0'
  widget.root.append(host)
  const root=host.attachShadow({mode:'open'})
  root.innerHTML='<style>'+styles+'</style><div class="screen"><canvas id="land"></canvas><div id="sky"></div><main><section class="panel" id="app"></section><footer></footer></main><div class="layer" role="dialog" aria-label="몽글포켓" aria-modal="true" aria-live="polite"></div></div>'
@@ -52,7 +52,8 @@ export function setup(ctx){
   widget.setSize?.(v.width,v.height)
   widget.moveTo(v.initialPosition.x,v.initialPosition.y)
  }
- function open(receiptId='',messageId=''){
+ function open(receiptId='',messageId='',key=''){
+  sceneRequest=key
   sourceMessage=messageId
   focusReceipt=typeof receiptId==='string'?receiptId:''
   if(!opened)returnFocus=document.activeElement
@@ -111,7 +112,11 @@ export function setup(ctx){
    if(after)after(msg.receipt,before)
    else{
     close();render()
-    if(focusReceipt){
+    const target=sceneRequest
+    sceneRequest=''
+    if(target==='manual')manualScene()
+    else if(target)fetchScene({key:target})
+    else if(focusReceipt){
      const entry=state.history.find(h=>h.id===focusReceipt)
      if(entry)review(entry)
      else history()
@@ -121,7 +126,7 @@ export function setup(ctx){
   }
   setTimeout(apply,msg.receipt&&motion?(tab===2?460:690):0)
  })
- const offSwitch=ctx.events.on('CHAT_SWITCHED',()=>{if(opened)hide();chat='';clearPins()})
+ const offSwitch=ctx.events.on('CHAT_SWITCHED',()=>{if(opened)hide();chat='';clearPins();visibleCards=[];paintCards();refreshCards()})
  const offClick=toggle.onClick(()=>opened?hide():open())
  const offScene=ctx.ui.registerDomDecorator?.({mount:'message_header',render:(el,info)=>{
   const id=info.scope?.match(/^message:([^:]+):.*header$/)?.[1]
@@ -133,7 +138,7 @@ export function setup(ctx){
   action.style.cssText='display:inline-flex;vertical-align:middle;color:inherit;background:none;border:none;padding:3px;cursor:pointer;width:22px;height:22px'
   action.firstChild.setAttribute('width','16')
   action.firstChild.setAttribute('height','16')
-  action.onclick=e=>{e.stopPropagation();open('',id)}
+  action.onclick=e=>{e.stopPropagation();open('',id,'manual')}
   el.append(action)
   return ()=>action.remove()
  }})
@@ -151,7 +156,8 @@ export function setup(ctx){
   if(!info.scope?.startsWith('message:'))return
   const node=document.createElement('span')
   anchors.set(info.scope,node);el.append(node)
-  return ()=>{if(anchors.get(info.scope)===node)anchors.delete(info.scope);node.remove()}
+  const cleanup=sceneMount(el,info.scope)
+  return ()=>{cleanup();if(anchors.get(info.scope)===node)anchors.delete(info.scope);node.remove()}
  }})
  function pinTarget(){
   const entries=Array.from(anchors).filter(([scope,el])=>el.isConnected&&(!sourceMessage||scope.startsWith('message:'+sourceMessage+':')))
@@ -175,7 +181,8 @@ export function setup(ctx){
  return ()=>{
   clearPending();opened=false
   win.removeEventListener('resize',resize);document.removeEventListener('keydown',keydown,true)
-  for(const off of [offScene,offFooter,offSwitch,offClick,offReply])if(typeof off==='function')off()
+  clearTimeout(refreshTimer)
+  for(const off of [...offSwipes,offTags,offCards,offScene,offFooter,offSwitch,offClick,offReply])if(typeof off==='function')off()
   launcher.remove();host.remove();toggle.destroy();widget.destroy();dock.destroy()
  }
 }

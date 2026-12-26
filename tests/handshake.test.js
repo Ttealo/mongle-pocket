@@ -58,10 +58,9 @@ test('no fallback to default connection after deletion, lost permission or reque
   await assert.rejects(start(),/offline/)
   assert.deepEqual(calls,['secondary'])
 })
-test('release bundle exposes only explicit generation, no automatic response handler',()=>{
-  const manifest=JSON.parse(readFileSync('spindle.json','utf8'))
-  assert.deepEqual(manifest.permissions,['chats','ui_panels','world_books','characters','generation'])
-  for(const entry of [manifest.entry_backend,manifest.entry_frontend]){
-    assert.doesNotMatch(readFileSync(entry,'utf8'),/GENERATION_ENDED/)
-  }
+test('chat integration permissions are declared and only the worker calls the model',()=>{
+ const m=JSON.parse(readFileSync('spindle.json','utf8'))
+ assert.deepEqual(m.permissions,['chats','ui_panels','world_books','characters','generation','interceptor','chat_mutation'])
+ assert.doesNotMatch(readFileSync(m.entry_frontend,'utf8'),/generate\.quiet/)
+ assert.match(readFileSync(m.entry_backend,'utf8'),/GENERATION_ENDED/)
 })

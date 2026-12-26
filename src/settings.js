@@ -17,7 +17,7 @@ function sheet(name,body,back='home'){
 function settingsHome(){
  worldRows=[];draftResult=null;sessionDraft=null
  const section=(k,icon,name,detail)=>action(k,img(icon,46)+'<span><b>'+name+'</b><small>'+detail+'</small></span>›','tile')
- sheet('주머니 설정','<div class="tiles">'+
+ sheet('주머니 설정',action('chat',img('capsule',36)+'<span><b>채팅 연동</b><small>'+modeNames[state.link.mode]+' · '+(state.link.enabled?'사용 중':'꺼짐')+' · 활동별 목록과 서브 연결</small></span>›','tile')+'<div class="tiles">'+
  section('guides','book','세계관 · 지침','한 줄 설정과 서브 AI 초안')+
  section('create','herb','콘텐츠 만들기','아이템 · 채집 · 제작법 · 뽑기')+
  section('export','bag','프리셋 내보내기','필요한 재료를 자동으로 포함')+

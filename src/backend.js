@@ -3,6 +3,9 @@ import {shelfEdit,newShelf} from './library.js'
 import {profiles,discover,requestDraft} from './assistant.js'
 import {check,defaults,validateState,applyCommand} from './engine.js'
 
+import {newLink,configureLink} from './scenes.js'
+import {makeBridge} from './bridge.js'
+
 export function start(api,random=Math.random){
   const queues=new Map(),jobs=new Set()
   async function write(store,path,value,user){
@@ -17,8 +20,13 @@ export function start(api,random=Math.random){
       throw Error('저장을 확인하지 못했어요. 기록을 다시 불러오세요.')
     }
   }
-  async function handle(packet,user){
-    const id=packet.chatId
+  function serial(key,fn){
+    const task=(queues.get(key)||Promise.resolve()).catch(()=>{}).then(fn)
+    queues.set(key,task)
+    return task.finally(()=>{if(queues.get(key)===task)queues.delete(key)})
+  }
+  const bridge=makeBridge(api,access,serial,random)
+  async function access(user,id,light=false){
     check(typeof user==='string'&&user&&typeof id==='string'&&/^[\w-]{1,128}$/.test(id),'대화를 먼저 열어 주세요.')
     const chat=await api.chats.get(id,user)
     check(chat?.id===id,'현재 대화를 확인할 수 없어요.')
@@ -33,11 +41,19 @@ export function start(api,random=Math.random){
       check(old.schema===1)
       state=validateState({...old,...newSettings(),schema:2})
     }else state=defaults()
-    const cmd=packet.command
+    state.link??=newLink()
+    if(light)return {state}
     const shelf=await store.exists(shelfPath,user)?await read(shelfPath):newShelf()
     for(const [key,g] of Object.entries(state.packs)){
       if(shelf.installations[key]!==g.installation)delete state.packs[key]
     }
+    return {state,shelf,store,path,chat,read,shelfPath,save:value=>write(store,path,value,user)}
+  }
+  async function handle(packet,user){
+    const id=packet.chatId,cmd=packet.command
+    if(packet.type==='cards')return {cards:await bridge.list(user,id)}
+    if(packet.type==='query'&&cmd.kind==='prepareScene')return {answer:await bridge.prepare(user,id,cmd)}
+    const {state,shelf,store,path,chat,read,shelfPath}=await access(user,id)
     if(packet.type==='load')return {state,shelf}
     if(packet.type==='query'){
       check(cmd.rev===state.rev,'가방이 바뀌었어요. 다시 열어 주세요.')
@@ -64,24 +80,35 @@ export function start(api,random=Math.random){
       return {answer:draft}
     }
     check(packet.type==='commit')
-    const result=applyCommand(state,cmd,random,shelf)
-    if(!result.replay)await write(store,path,result.state,user)
+    let result
+    if(cmd.kind==='runScene')result=await bridge.execute(state,cmd,shelf,id)
+    else if(cmd.kind==='configure'){
+      result=applyCommand(state,{...cmd,kind:'settings',theme:state.theme,reduced:state.reduced??false},random,shelf)
+      result.state.reduced=state.reduced
+      if(!result.replay)configureLink(result.state,cmd)
+    }else result=applyCommand(state,cmd,random,shelf)
+    if(!result.replay){
+      const next=result.state
+      if(result.receipt&&next.link.enabled)next.link.pending=[...next.link.pending,result.receipt.id].slice(-60)
+      await write(store,path,next,user)
+      if(cmd.kind==='configure')bridge.stop(user,id)
+      if(cmd.kind==='configure'||cmd.kind==='runScene')bridge.notify(user,id)
+    }
     result.shelf=shelf
     return result
   }
   return api.onFrontendMessage(async(packet,user,session)=>{
     if(!packet||packet.channel!=='mongle-v1'||!user||!session)return
     // Model requests may take minutes. They return proposals only and never hold the save queue.
-    const independent=packet.type==='query'&&['world','suggest','books','profiles'].includes(packet.command?.kind)
+    const independent=packet.type==='query'&&['world','suggest','books','profiles','prepareScene'].includes(packet.command?.kind)
     const key=independent?Symbol():user
-    const task=(queues.get(key)||Promise.resolve()).catch(()=>{}).then(()=>handle(packet,user))
-    queues.set(key,task)
+    const task=serial(key,()=>handle(packet,user))
     let payload
     try{payload={ok:true,...await task}}
     catch(error){
       const message=String(error?.message||'')
       payload={ok:false,error:/^[가-힣]/.test(message)?message:packet.type==='query'?'연결과 권한, 파일 형식을 확인하세요. 기존 설정은 유지됩니다.':'가방을 읽지 못했어요. 대화 권한과 저장소를 확인해 주세요.'}
-    }finally{if(queues.get(key)===task)queues.delete(key)}
+    }
     api.sendToFrontend({...payload,channel:'mongle-v1',requestId:packet.requestId,chatId:packet.chatId},user,{frontendSessionId:session})
   })
 }
