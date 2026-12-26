@@ -125,7 +125,10 @@ export async function generateScene(api,user,state,shelf,event,signal){
   const current=await api.connections.get(profile.id,user)
   requireValue(current?.id===profile.id&&current.provider===profile.provider&&current.model===profile.model&&current.provider!=='model_roulette','서브 연결을 다시 선택하세요.')
   const plan=scenePlan(state,shelf.packs,event)
-  const response=await api.generate.quiet({userId:user,connection_id:profile.id,type:'quiet',messages:plan.messages,parameters:{model:profile.model,max_tokens:1500},signal})
+  // Vertex includes reasoning in the output budget. Four prizes can exceed 1500 tokens.
+  const vertex38=profile.provider==='google_vertex'&&profile.model.split('/').at(-1)==='gemini-3.8-flash'
+  const response=await api.generate.quiet({userId:user,connection_id:profile.id,type:'quiet',messages:plan.messages,parameters:{model:profile.model,max_tokens:vertex38?4096:1500},signal})
+  requireValue(!/^(max_tokens|length)$/i.test(response?.finish_reason),'응답 길이 한도에 도달했어요. 다시 시도하거나 저장 목록을 선택하세요.')
   const text=short(typeof response==='string'?response:response?.content,18000)
   return sceneFile(JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,'')),event.kind,plan,state)
 }

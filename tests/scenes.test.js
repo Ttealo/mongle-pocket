@@ -8,7 +8,7 @@ const profile={id:'side',model:'test',provider:'custom'}
 const tag=(kind='gather')=>'A scene.\n<mp kind="'+kind+'">작은 정원</mp>'
 const reply={name:'Flower field',items:[{name:'Petal',description:'A pink petal.',family:'flower'}]}
 const wait=()=>new Promise(r=>setTimeout(r,10))
-function fixture(random=()=>0){
+function fixture(random=()=>0,connection=profile){
  const disk=new Map(),handlers={},answers=new Map(),rows=[],calls=[]
  let send,interceptor,seq=0,chat='room',generator=async()=>({content:JSON.stringify(reply)})
  const api={
@@ -17,7 +17,7 @@ function fixture(random=()=>0){
    write:async(p,data)=>disk.set(p,data),move:async(a,b)=>{disk.set(b,disk.get(a));disk.delete(a)}
   },
   chats:{get:async id=>({id})},chat:{getMessages:async id=>rows.filter(v=>v.chat_id===id)},
-  connections:{get:async()=>profile},generate:{quiet:v=>{calls.push(v);return generator(v)}},
+  connections:{get:async()=>connection},generate:{quiet:v=>{calls.push(v);return generator(v)}},
   registerInterceptor:fn=>interceptor=fn,on:(k,fn)=>handlers[k]=fn,
   onFrontendMessage:fn=>send=fn,sendToFrontend:v=>{if(v.requestId)answers.set(v.requestId,v)}
  }
@@ -217,4 +217,42 @@ test('stored scene results in inactive swipes do not leak into a later prompt',a
  await f.commit('runScene',{key:e.key,version:e.version})
  f.rows[0].swipe_id=1
  assert.doesNotMatch((await f.prompt()).text,/맑은 이슬/)
+})
+
+test('Vertex 3.8 allows room for reasoning and never commits a truncated prize pool',async()=>{
+ const vertex={id:'vertex',provider:'google_vertex',model:'gemini-3.8-flash'}
+ const f=fixture(Math.random,vertex)
+ await f.commit('configure',{mode:'semi',enabled:true,sources:{},profile:vertex})
+ f.generate(async()=>({finish_reason:'MAX_TOKENS',content:'{"items":['}))
+ await f.finish(await f.prompt(),tag('draw'))
+ const [card]=(await f.request('cards')).cards
+ const result=await f.prepare(card.key)
+ assert.equal(f.calls[0].parameters.max_tokens,4096)
+ assert.equal(result.status,'failed')
+ assert.match(result.error,/한도/)
+ assert.equal((await f.get()).history.length,0)
+ assert.equal((await f.get()).link.pending.length,0)
+})
+
+test('activity generation keeps the original budget for other profiles and rejects length stops before parsing',async()=>{
+ for(const connection of [
+  {...profile,model:'gemini-3.8-flash'},
+  {...profile,provider:'google_vertex',model:'other-model'},
+  {...profile,provider:'google_vertex',model:'publishers/google/models/gemini-3.8-flash'}
+ ]){
+  const f=fixture(()=>0,connection)
+  await f.commit('configure',{mode:'semi',enabled:true,sources:{},profile:connection})
+  f.generate(async()=>({finish_reason:'length',content:JSON.stringify(reply)}))
+  await f.finish(await f.prompt())
+  const [card]=(await f.request('cards')).cards
+  const result=await f.prepare(card.key)
+  assert.equal(f.calls[0].parameters.max_tokens,connection.model.startsWith('publishers/')?4096:1500)
+  assert.equal(result.status,'failed')
+  assert.match(result.error,/한도/)
+  assert.equal(f.calls.length,1)
+  f.generate(async()=>({finish_reason:'stop',content:JSON.stringify(reply)}))
+  assert.equal((await f.prepare(card.key,{retry:true})).status,'ready')
+  assert.equal(f.calls.length,2)
+  assert.equal((await f.get()).history.length,0)
+ }
 })

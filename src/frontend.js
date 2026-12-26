@@ -22,7 +22,7 @@ export function setup(ctx){
  widget.setVisible(false)
  widget.root.style.width='100%';widget.root.style.height='100%'
  const host=document.createElement('div')
- host.dataset.monglePocket='0.3.0'
+ host.dataset.monglePocket='0.3.1'
  widget.root.append(host)
  const root=host.attachShadow({mode:'open'})
  root.innerHTML='<style>'+styles+'</style><div class="screen"><canvas id="land"></canvas><div id="sky"></div><main><section class="panel" id="app"></section><footer></footer></main><div class="layer" role="dialog" aria-label="몽글포켓" aria-modal="true" aria-live="polite"></div></div>'
