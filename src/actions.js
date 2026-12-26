@@ -7,10 +7,11 @@ function drawPanel(){
  const l=state.lists[listIndex],direct=['choice','gift'].includes(l.kind),claimed=state.claimed.includes(listIndex)
  const total=l.pool.reduce((v,x)=>v+x[1],0)
  let content='<select id="series" aria-label="뽑기 목록">'+state.lists.map((a,i)=>'<option value="'+i+'" '+(listIndex===i?'selected':'')+'>'+escapeText(a.name)+'</option>').join('')+'</select>'
- content+='<div class="row">'+button('newlist','＋ 목록 만들기','mini')+button('editlist',listIndex<4?'복사해 편집':'목록 편집','mini')+'</div>'
- if(l.bonus)content+='<div class="caption">확정 · '+items[l.bonus][0]+' × 1</div>'
- content+='<div class="list">'+l.pool.map(([k,w])=>pick(direct&&!claimed?'select:'+k:'',k,items[k][0],direct?(choice===k?'✓':'선택'):+(w*100/total).toFixed(2)+'%',k===choice)).join('')+'</div>'
+ content+='<div class="row">'+button('newlist','＋ 목록 만들기','mini')+button('editlist',listIndex<4||l.imported?'복사해 편집':'목록 편집','mini')+'</div>'
+ if(l.bonus)content+='<div class="caption">확정 · '+items[l.bonus][0]+' × '+(l.bonusQty||1)+'</div>'
+ content+='<div class="list">'+l.pool.map(([k,w])=>pick(direct&&!claimed?'select:'+k:'',k,items[k][0]+(l.quantities?' × '+l.quantities[k]:''),direct?(choice===k?'✓':'선택'):+(w*100/total).toFixed(2)+'%',k===choice)).join('')+'</div>'
  if(claimed)return content+'<div class="claimed">이미 받은 보상이에요.</div>'
+ if(l.locked)return content+button('link',escapeText(l.currency)+' '+l.cost+' · 가방 코인 연결','btn')
  if(l.cost>coins)return content+button('tab:2','코인 부족 · 채집하러 가기','btn')
  const cost=l.cost?img('coin',22)+l.cost+'개로 ':'무료 · '
  return content+button('run',cost+(direct?'선택한 보상 받기':'1회 뽑기'),'btn gold',direct&&!choice?'disabled':'')
@@ -24,16 +25,16 @@ function editList(fresh){
  '<label id="bonusRow">확정 품목<select id="bonus">'+ids.map(k=>'<option value="'+k+'">'+items[k][0]+'</option>').join('')+'</select></label>'+
  '<small>가중치 0은 제외해요. 최대 8종까지 고를 수 있어요.<br>직접 선택은 1 이상인 품목을 모두 표시해요.</small>'+
  '<div class="weights">'+ids.map(k=>'<label>'+img(k,23)+'<span>'+items[k][0]+'</span><input type="number" min="0" max="1000" data-key="'+k+'" value="'+(weight[k]||0)+'"></label>').join('')+'</div>'+
- '<small id="problem" role="alert"></small>'+button('savelist:'+(fresh||listIndex<4?state.lists.length:listIndex),'목록 저장','btn'),'editor')
+ '<small id="problem" role="alert"></small>'+button('savelist:'+(fresh||listIndex<4||l.imported?state.lists.length:listIndex),'목록 저장','btn'),'editor')
  $('#kind').value=l.kind==='gift'?'choice':l.kind;$('#bonus').value=l.bonus||'stone'
  $('#kind').onchange=()=>$('#bonusRow').style.display=$('#kind').value==='mixed'?'flex':'none'
  $('#kind').onchange()
 }
 function saveList(index){
  try{
-  check(index<16,'목록이 가득 찼어요. 기존 사용자 목록을 편집하세요.')
+  check(index<48,'목록이 가득 찼어요. 기존 사용자 목록을 편집하세요.')
   const pool=Array.from(root.querySelectorAll('[data-key]'),input=>[input.dataset.key,input.valueAsNumber]).filter(([,w])=>w!==0)
-  const list=validateList({name:$('#lname').value,cost:$('#cost').valueAsNumber,kind:$('#kind').value,bonus:$('#bonus').value,pool})
+  const list=validateList({name:$('#lname').value,cost:$('#cost').valueAsNumber,kind:$('#kind').value,bonus:$('#bonus').value,pool},ids)
   send({kind:'list',index,list},()=>{listIndex=index;choice='';close();render()})
  }catch(e){$('#problem').textContent=e.message}
 }
@@ -86,6 +87,7 @@ function history(){
  (state.history.map((h,i)=>button('review:'+i,img(Object.keys(h.rewards)[0],32)+'<span>'+rewardText(h.rewards)+'<small>'+escapeText(h.label)+' · '+new Date(h.at).toLocaleString('ko-KR')+'</small></span>›','logitem')).join('')||'<p>아직 기록이 없어요.</p>')+button('close','닫기','btn'))
 }
 root.addEventListener('change',event=>{
+ if(event.target.id==='location'&&!busy){spot=+event.target.value;render();return}
  if(event.target.id!=='series'||!state)return
  if(!busy){listIndex=+event.target.value;choice=''}
  render()
@@ -95,13 +97,17 @@ root.addEventListener('click',event=>{
  if(!btn)return
  const [a,v]=btn.dataset.action.split(':'),n=+v
  if(a==='exit')return hide()
+ if(a==='close'&&pending?.query){clearPending();close();return}
  if(busy)return
  if(a==='reload')return open()
  if(!state||getChat()!==chat)return hide()
+ if(a==='link')return modal('<h2>가방 코인 연결</h2><p>'+escapeText(state.lists[listIndex].name)+' · 매회 '+state.lists[listIndex].cost+' 코인을 사용합니다. 연결해도 지금 차감되지는 않아요.</p>'+button('confirmLink','이 목록에 연결','btn'))
+ if(a==='confirmLink')return send({kind:'link',index:listIndex})
+ if(a==='settings')return settingsHome()
  if(a==='wear'||a==='undo'){
   if(!chosen)return close()
   const pixels=a==='undo'?null:Array.from(currentArt().getContext('2d').getImageData(0,0,32,32).data,x=>x.toString(16).padStart(2,'0')).join('')
-  send({kind:'art',item:chosen,pixels},()=>{
+  send({kind:'art',item:chosen,pixels,look:pixels&&(!studio.custom?appearance(studio.f,studio.z,studio.t,studio.m):studio.link||null)},()=>{
    if(pixels)wardrobe[chosen]={...studio,io:false};else delete wardrobe[chosen]
    tab=0;close();render()
   });return
@@ -121,6 +127,7 @@ root.addEventListener('click',event=>{
   if(a==='view')tab=0
   if(a==='tocraft'){tab=3;recipe=Math.max(0,recipes.findIndex(([,r])=>r[chosen]))}
  }
+ if(a==='tabDraw'){close();tab=1}
  if(a==='tab')tab=n
  if(a==='theme'||a==='motion')return send({kind:'settings',theme:a==='theme'?n:theme,reduced:a==='motion'?motion:!motion})
  if(a==='filter')filter=n
@@ -128,6 +135,6 @@ root.addEventListener('click',event=>{
  if(a==='spot')spot=n
  if(a==='recipe'){recipe=n;tab=3}
  if(a==='explore')tab=items[chosen][1]==='재료'?2:1
- if(a==='refill'){let need=recipes[recipe][1];spot=nodes.findIndex(([k])=>need[k]>(bag[k]||0));tab=2}
+ if(a==='refill'){let need=recipes[recipe][1];spot=nodes.findIndex(([k,,,many])=>Object.keys(many||{[k]:1}).some(id=>need[id]>(bag[id]||0)));if(spot<0){spot=0;return modal('<h2>채집 장소가 없어요</h2><p>필요한 재료가 들어 있는 목록을 가져오거나 뽑기에서 선택하세요.</p>'+button('tabDraw','뽑기 보기','btn'))}tab=2}
  render()
 })

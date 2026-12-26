@@ -58,10 +58,10 @@ test('no fallback to default connection after deletion, lost permission or reque
   await assert.rejects(start(),/offline/)
   assert.deepEqual(calls,['secondary'])
 })
-test('release bundle contains no generation calls and requests only manual play permissions',()=>{
+test('release bundle exposes only explicit generation, no automatic response handler',()=>{
   const manifest=JSON.parse(readFileSync('spindle.json','utf8'))
-  assert.deepEqual(manifest.permissions,['chats','ui_panels'])
+  assert.deepEqual(manifest.permissions,['chats','ui_panels','world_books','characters','generation'])
   for(const entry of [manifest.entry_backend,manifest.entry_frontend]){
-    assert.doesNotMatch(readFileSync(entry,'utf8'),/generate\.quiet|connections\.get|GENERATION_ENDED/)
+    assert.doesNotMatch(readFileSync(entry,'utf8'),/GENERATION_ENDED/)
   }
 })

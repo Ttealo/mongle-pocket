@@ -1,0 +1,37 @@
+{
+  "format": "mongle-art",
+  "schemaVersion": 1,
+  "packId": "petal-parts",
+  "revision": 1,
+  "name": "꽃잎 장식",
+  "parts": [
+    {
+      "id": "heart",
+      "slot": "mark",
+      "name": "분홍 하트",
+      "tags": [
+        "pink",
+        "heart",
+        "petal"
+      ],
+      "targets": [
+        {
+          "family": "jewel",
+          "body": "pendant",
+          "x": 10,
+          "y": 14
+        },
+        {
+          "family": "bag",
+          "body": "purse",
+          "x": 10,
+          "y": 12
+        }
+      ],
+      "art": {
+        "type": "svg",
+        "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 12 12\"><path fill=\"#662e56\" d=\"M0 2H2V1H5V2H7V1H10V2H12V6H10V8H8V10H7V11H5V10H4V8H2V6H0Z\"/><path fill=\"#fc6895\" d=\"M1 3H2V2H4V3H5V4H7V3H8V2H10V3H11V6H9V8H7V9H5V8H3V6H1Z\"/><rect x=\"2\" y=\"3\" width=\"2\" height=\"2\" fill=\"#fff6ec\"/></svg>"
+      }
+    }
+  ]
+}

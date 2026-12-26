@@ -1,9 +1,11 @@
 const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 6V4a3 3 0 0 1 6 0v2M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10H4zM4 12h16m-9-1v4h2v-4"/></svg>'
 // @style
+const stockRecipes=recipes,stockIds=ids
 export function setup(ctx){
  const win=document.defaultView
  const getChat=()=>ctx.getActiveChat?.()?.chatId||''
- const tabs=['가방','뽑기','채집','제작'],tabicons=['bag','capsule','herb','pot'],nodes=sites
+ const tabs=['가방','뽑기','채집','제작'],tabicons=['bag','capsule','herb','pot']
+ let nodes=sites,recipes=stockRecipes,ids=stockIds,items=stock,shelf=newShelf()
  const cache=Object.create(null)
  let theme=0,tab=0,filter=0,chosen='p010',spot=0,recipe=0,coins=0,bag={},seen='',motion=true
  let state=null,listIndex=0,choice='',busy=false,opened=false,chat='',generation=0,pending=null,returnFocus=null
@@ -20,7 +22,7 @@ export function setup(ctx){
  widget.setVisible(false)
  widget.root.style.width='100%';widget.root.style.height='100%'
  const host=document.createElement('div')
- host.dataset.monglePocket='0.1.0'
+ host.dataset.monglePocket='0.2.0'
  widget.root.append(host)
  const root=host.attachShadow({mode:'open'})
  root.innerHTML='<style>'+styles+'</style><div class="screen"><canvas id="land"></canvas><div id="sky"></div><main><section class="panel" id="app"></section><footer></footer></main><div class="layer" role="dialog" aria-label="몽글포켓" aria-modal="true" aria-live="polite"></div></div>'
@@ -31,10 +33,12 @@ export function setup(ctx){
  dock.root.append(launcher)
  const makeId=()=>Array.from(win.crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('')
  function clearPending(){
+  if($('.settings'))$('.settings .close').disabled=false
   generation++;if(pending){clearTimeout(pending.timer);pending=null}
   busy=false;app.classList.remove('working')
  }
  function hide(){
+  sessionDraft=null;worldRows=[];available=[];draftResult=null;transfer=null;packDraft=null
   opened=false;clearPending();close();widget.setVisible(false)
   returnFocus?.focus?.();returnFocus=null
  }
@@ -55,44 +59,48 @@ export function setup(ctx){
   clearPending();close();opened=true;resize();widget.setVisible(true)
   const next=getChat()
   if(chat!==next){tab=filter=listIndex=recipe=spot=0;chosen='p010';seen=choice=''}
-  chat=next;state=null;bag={};coins=0
+  sessionDraft=null;chat=next;state=null;bag={};coins=0
   for(const key in wardrobe)delete wardrobe[key]
   for(const key in cache)delete cache[key]
   if(!chat)return notice('대화를 먼저 연 뒤 가방을 열어 주세요.')
   notice('가방을 불러오는 중이에요.')
   send()
  }
- function send(command=null,after=null){
+ function send(command=null,after=null,query=false){
   if(busy||!opened)return
   if(getChat()!==chat)return hide()
   const requestId=makeId(),epoch=++generation
   busy=true
   const timer=setTimeout(()=>{
    if(epoch!==generation)return
-   clearPending();notice('응답을 확인하지 못했어요. 다시 불러와 획득 기록을 먼저 확인하세요.')
-  },12000)
-  pending={timer,after,requestId,epoch}
+   clearPending();if(query)return report('응답 시간이 지났어요. 자동으로 다시 요청하지 않아요.')
+   notice('응답을 확인하지 못했어요. 다시 불러와 획득 기록을 먼저 확인하세요.')
+  },query?120000:20000)
+  pending={timer,after,requestId,epoch,query}
+  if(query)report('불러오는 중이에요…')
+  else if($('.settings')){report('저장하는 중이에요…');$('.settings .close').disabled=true}
   try{
-   ctx.sendToBackend({channel:'mongle-v1',requestId,type:command?'commit':'load',chatId:chat,
+   ctx.sendToBackend({channel:'mongle-v1',requestId,type:query?'query':command?'commit':'load',chatId:chat,
     command:command?{...command,id:requestId,rev:state.rev}:null})
   }catch{clearPending();notice('연결을 확인해 주세요.')}
  }
  const offReply=ctx.onBackendMessage(msg=>{
   if(!opened||!pending||msg?.channel!=='mongle-v1'||msg.requestId!==pending.requestId||msg.chatId!==chat)return
   if(getChat()!==chat)return hide()
-  const {timer,after,epoch}=pending
+  const {timer,after,epoch,query}=pending
   clearTimeout(timer);pending=null
-  if(!msg.ok){clearPending();notice(msg.error||'요청을 완료하지 못했어요.');return}
+  if(!msg.ok){clearPending();if(query||$('.settings'))return report(msg.error);notice(msg.error||'요청을 완료하지 못했어요.');return}
+  if(query){busy=false;report('');try{after(msg.answer)}catch(e){report(e.message)}return}
   const apply=()=>{
    if(generation!==epoch||!opened)return
    if(getChat()!==chat)return hide()
    busy=false;app.classList.remove('working')
    const before=bag
-   state=msg.state;bag=state.bag;coins=state.coins;theme=state.theme
+   shelf=msg.shelf||shelf;state=msg.state;syncCatalog();bag=state.bag;coins=state.coins;theme=state.theme
    motion=!(state.reduced??win.matchMedia('(prefers-reduced-motion: reduce)').matches)
    if(!state.lists[listIndex]){listIndex=0;choice=''}
    for(const id of ids){
-    if(!state.art[id]){delete cache[id];continue}
+    if(!state.art[id]){delete wardrobe[id];continue}
     const u=surface(),pixels=u.g.createImageData(32,32)
     pixels.data.set(state.art[id].match(/../g).map(x=>parseInt(x,16)))
     u.g.putImageData(pixels,0,0)

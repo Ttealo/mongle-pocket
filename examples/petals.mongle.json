@@ -1,0 +1,104 @@
+{
+  "format": "mongle-pocket",
+  "schemaVersion": 1,
+  "revision": 1,
+  "name": "꽃잎 공방",
+  "guides": {
+    "world": "Use common garden materials and simple hand tools.",
+    "currency": {
+      "guide": "Only mention documented currency.",
+      "name": "",
+      "unit": ""
+    },
+    "items": "Use floral motifs and gentle colors.",
+    "drawReward": "Offer small handmade keepsakes.",
+    "gather": "Find seasonal flowers and leaves.",
+    "craft": "Combine small petals into wearable trinkets."
+  },
+  "items": [
+    {
+      "id": "petal",
+      "name": "작은 꽃잎",
+      "kind": "material",
+      "description": "한 장씩 겹치면 색이 진해져요.",
+      "appearance": {
+        "family": "flower",
+        "body": "daisy",
+        "color": "pink",
+        "mark": "dew"
+      }
+    },
+    {
+      "id": "pendant",
+      "name": "꽃잎 펜던트",
+      "kind": "product",
+      "description": "겹친 꽃잎 사이로 하트가 반짝여요.",
+      "appearance": {
+        "packId": "petal-parts",
+        "revision": 1,
+        "partId": "heart",
+        "fallback": {
+          "family": "jewel",
+          "body": "pendant",
+          "color": "gold",
+          "mark": "rose"
+        }
+      }
+    }
+  ],
+  "gathering": [
+    {
+      "id": "garden",
+      "name": "작은 꽃밭",
+      "guaranteed": [
+        {
+          "item": "petal",
+          "qty": 2
+        }
+      ]
+    }
+  ],
+  "recipes": [
+    {
+      "id": "make",
+      "name": "꽃잎 펜던트",
+      "ingredients": [
+        {
+          "item": "petal",
+          "qty": 2
+        }
+      ],
+      "product": {
+        "item": "pendant",
+        "qty": 1
+      }
+    }
+  ],
+  "draws": [
+    {
+      "id": "box",
+      "kind": "mixed",
+      "name": "꽃잎 상자",
+      "cost": {
+        "currency": "코인",
+        "amount": 5
+      },
+      "bonus": {
+        "item": "petal",
+        "qty": 1
+      },
+      "pool": [
+        {
+          "item": "petal",
+          "qty": 2,
+          "weight": 3
+        },
+        {
+          "item": "pendant",
+          "qty": 1,
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}

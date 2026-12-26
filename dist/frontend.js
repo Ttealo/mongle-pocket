@@ -1,3 +1,320 @@
+const stock={
+ p010:['별빛 물약','제작품','작은 별이 둥둥 떠다녀요.\n흔들면 은은한 보랏빛이 번져요.'],
+ herb:['새싹풀','재료','갓 돋아난 부드러운 잎이에요.'],dew:['맑은 이슬','재료','아침 햇살을 머금은 물방울이에요.'],mush:['솜송이','재료','폭신한 갓 아래에 작은 얼굴이 숨어 있어요.'],stone:['보랏빛 결정','재료','빛에 비추면 안쪽에 작은 무늬가 보여요.'],
+ flower:['분홍 꽃송이','재료','포근한 봄 향기가 나요.'],berry:['방울열매','재료','볼이 발갛게 물들 만큼 달콤해요.'],wood:['잔가지','재료','연둣빛 새순이 돋아난 가지예요.'],shell:['진주 조개','수집품','열면 아주 작은 파도 소리가 들려요.'],rabbit:['토끼 인형','수집품','긴 귀 끝이 분홍빛인 작은 친구예요.'],
+ key:['별의 열쇠','수집품','어떤 보물함에 딱 맞을까요?'],star:['졸린 별','수집품','옆에 두면 좋은 꿈을 꾼대요.'],bell:['노을 방울','수집품','맑고 부드러운 소리가 나요.'],book:['작은 일기장','수집품','기억하고 싶은 순간을 모아 둬요.'],fish:['솜사탕 피쉬','수집품','솜사탕처럼 가벼운 물고기 인형이에요.'],
+ p121:['꽃잎 물약','제작품','풀잎과 꽃잎으로 만든 청량한 물약이에요.'],p202:['딸기 달물약','제작품','꼬마 달이 담긴 달콤한 물약이에요.']};
+
+const hues=['pink','violet','mint','sky','gold','coral','lime','cocoa'];
+const hueNames=['분홍','보라','민트','하늘','금빛','산호','연두','코코아'];
+const kits=[
+ ['potion','물약','round square flask','둥근 병|각진 병|플라스크','star heart moon leaf ribbon','별|하트|달|잎|리본',1],
+ ['herb','약초','fern sprig clover','고사리|잎가지|클로버','bud berries dew bloom cotton','꽃봉오리|열매|이슬|꽃|솜털',2],
+ ['gem','광석','crystal cluster geode','결정|군집|정동석','spark moon vine heart veins','광채|달|덩굴|하트|금맥',3],
+ ['weapon','무기','sword staff axe','검|지팡이|도끼','ruby wing bow sun thorn','루비|날개|매듭|태양|가시',1],
+ ['jewel','장신구','ring pendant tiara','반지|목걸이|왕관','diamond heart star pearl rose','다이아|하트|별|진주|장미',0],
+ ['dessert','디저트','cake donut sundae','케이크|도넛|파르페','cherry cream wafer berry mint','체리|크림|웨이퍼|딸기|민트',5],
+ ['plush','인형','bunny bear cat','토끼|곰|고양이','bow bloom crown sprout star','리본|꽃|왕관|새싹|별',0],
+ ['fish','물고기','koi puffer angel','비단잉어|복어|열대어','stripes dots heart scale sparkle','줄무늬|물방울|하트|비늘|반짝이',3],
+ ['book','책','tome diary scroll','마도서|일기장|두루마리','moon star key sprout seal','달|별|열쇠|새싹|봉인',1],
+ ['bag','가방','purse pack basket','복주머니|배낭|바구니','bell ribbon blossom star heart','방울|리본|꽃|별|하트',7],
+ ['flower','꽃','daisy tulip lily','데이지|튤립|나리','butterfly bee dew star bow','나비|꿀벌|이슬|별|리본',0],
+ ['mushroom','버섯','cap tall twin','둥근 갓|고깔|쌍둥이','spots stars moss bloom crystal','점박이|별빛|이끼|꽃|수정',5]
+].map(([id,name,b,ko,m,detail,t])=>({id,name,b:b.split(' '),shapes:ko.split('|'),m:m.split(' '),details:detail.split('|'),t}));
+
+
+const guideDefaults={
+  world:'Match the era and place. Use ordinary materials when unsure.',
+  currency:{guide:'Use documented currencies only. Omit prices if units are unclear.',name:'',unit:'',reference:''},
+  items:'Give each item a short name and one distinctive visual detail.',
+  drawReward:'Match local themes. Show rarity through patterns, craftsmanship or lore.',
+  gather:'Pick materials available here in this season.',
+  craft:'Favor recipes using available materials and tools.',
+  note:''
+}
+const guideNames={world:'공통 세계관',currency:'재화',items:'아이템',drawReward:'뽑기·보상',gather:'채집',craft:'제작',note:'세계관 한 줄'}
+const groupNames={items:'아이템',draws:'뽑기',gathering:'채집',recipes:'제작법'}
+const groups=Object.keys(groupNames)
+function requireValue(ok,msg='입력한 값을 확인하세요.'){if(!ok)throw Error(msg)}
+function fields(v,keys){
+  requireValue(v&&typeof v==='object'&&!Array.isArray(v),'객체 형식이 필요해요.')
+  for(const k of Object.keys(v))requireValue(keys.includes(k),'허용되지 않은 필드입니다 · '+k.slice(0,40))
+  return v
+}
+function short(v,n=40,blank=false){
+  requireValue(typeof v==='string'&&v.length<=n&&(blank||v.trim())&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v),'텍스트 길이를 확인하세요 · 최대 '+n+'자')
+  return v
+}
+function title(v,n=40){
+  requireValue(!/[<>&"'\r\n]/.test(short(v,n)),'이름에서 특수 기호를 빼 주세요.')
+  return v.trim()
+}
+function numberIn(v,max=999,min=1){
+  requireValue(Number.isSafeInteger(v)&&v>=min&&v<=max,'정수 범위 오류 · '+min+'~'+max)
+  return v
+}
+function identifier(v){
+  requireValue(typeof v==='string'&&/^[a-zA-Z0-9][\w-]{0,47}$/.test(v)&&!(v in Object.prototype),'ID는 영문·숫자·밑줄·붙임표만 쓸 수 있어요.')
+  return v
+}
+function unique(rows,max=64,prop='id'){
+  requireValue(Array.isArray(rows)&&rows.length<=max,'목록은 최대 '+max+'개까지 허용해요.')
+  const names=rows.map(r=>identifier(r?.[prop]))
+  requireValue(new Set(names).size===names.length,'중복된 ID 또는 재료가 있어요.')
+  return rows
+}
+function guidesOf(value){
+  fields(value,Object.keys(guideNames))
+  const out={}
+  for(const key of Object.keys(guideNames)){
+    if(!Object.hasOwn(value,key))continue
+    const v=value[key]
+    if(key==='currency'){
+      fields(v,['guide','name','unit','reference','exchange'])
+      requireValue(v.exchange==null,'환율은 적용할 수 없어요.')
+      out.currency={guide:short(v.guide,600),name:short(v.name??'',40,true),unit:short(v.unit??'',24,true),reference:short(v.reference??'',180,true)}
+    }else out[key]=short(v,key==='note'?240:600,key==='note')
+  }
+  return out
+}
+function baseLook(a){
+  fields(a,['family','body','mark','color'])
+  const k=kits.find(k=>k.id===a.family)
+  requireValue(k&&k.b.includes(a.body)&&k.m.includes(a.mark)&&hues.includes(a.color),'내장 외형 ID를 확인하세요.')
+  return {family:k.id,body:a.body,color:a.color,mark:a.mark}
+}
+function lookOf(a){
+  if(!a.packId)return baseLook(a)
+  fields(a,['packId','revision','partId','fallback','bodyId'])
+  return {packId:identifier(a.packId),revision:numberIn(a.revision,99999),partId:identifier(a.partId),fallback:baseLook(a.fallback),
+    ...(a.bodyId?{bodyId:identifier(a.bodyId)}:{})}
+}
+function itemOf(v){
+  fields(v,['id','name','description','kind','stackable','appearance','icon'])
+  requireValue(['material','charm','product','collectible'].includes(v.kind),'아이템 분류를 확인하세요.')
+  requireValue(v.stackable===undefined||typeof v.stackable==='boolean','중첩 설정 오류')
+  if(v.icon!==undefined)requireValue(Object.hasOwn(stock,v.icon),'내장 아이콘을 찾지 못했어요.')
+  return {id:identifier(v.id),name:title(v.name),kind:v.kind,description:short(v.description??'',280,true),stackable:v.stackable??true,
+    ...(v.icon?{icon:v.icon}:{}),...(v.appearance?{appearance:lookOf(v.appearance)}:{})}
+}
+function normalizePreset(raw){
+  fields(raw,['format','schemaVersion','name','revision','guides',...groups])
+  requireValue(raw.format==='mongle-pocket'&&raw.schemaVersion===1,'몽글포켓 프리셋 형식과 버전을 확인하세요.')
+  const file={format:raw.format,schemaVersion:1,revision:numberIn(raw.revision,99999),name:title(raw.name),guides:guidesOf(raw.guides??{})}
+  file.items=unique(raw.items??[],120).map(itemOf)
+  const keys=new Set(file.items.map(v=>v.id))
+  const ref=(r,weight=false)=>{
+    fields(r,weight?['item','qty','weight']:['item','qty'])
+    requireValue(keys.has(identifier(r.item)),'연결할 아이템이 없어요 · '+r.item)
+    return {item:r.item,qty:numberIn(r.qty),...(weight?{weight:numberIn(r.weight,1000)}:{})}
+  }
+  function rows(data,weighted=false){
+    requireValue(data?.length,'빈 재료나 보상 목록이 있어요.')
+    return unique(data,8,'item').map(v=>ref(v,weighted))
+  }
+  file.draws=unique(raw.draws??[],48).map(v=>{
+    fields(v,['id','name','kind','drawCount','withReplacement','cost','pool','bonus'])
+    const kind=v.kind??'draw'
+    requireValue(['draw','mixed','choice'].includes(kind)&&(v.drawCount??1)===1&&(v.withReplacement??true)===true,'지원하지 않는 뽑기 규칙이에요.')
+    requireValue((kind==='mixed')===!!v.bonus,'확정 보상을 확인하세요.')
+    const pool=rows(v.pool,true)
+    if(kind==='choice')requireValue(pool.every(r=>r.weight===1),'직접 선택의 가중치는 1이어야 해요.')
+    let cost=null
+    if(v.cost!=null){
+      fields(v.cost,['currency','amount'])
+      cost={currency:title(v.cost.currency,32),amount:numberIn(v.cost.amount)}
+    }
+    return {id:identifier(v.id),name:title(v.name,20),kind,drawCount:1,withReplacement:true,cost,pool,...(v.bonus?{bonus:ref(v.bonus)}:{})}
+  })
+  file.gathering=unique(raw.gathering??[]).map(v=>{
+    fields(v,['id','name','guaranteed'])
+    return {id:identifier(v.id),name:title(v.name),guaranteed:rows(v.guaranteed)}
+  })
+  file.recipes=unique(raw.recipes??[]).map(v=>{
+    fields(v,['id','name','ingredients','product'])
+    return {id:identifier(v.id),name:title(v.name),ingredients:rows(v.ingredients),product:ref(v.product)}
+  })
+  requireValue(Object.keys(file.guides).length||file.items.length,'선택한 지침이나 아이템이 없어요.')
+  return file
+}
+function references(g,v){
+  if(g==='draws')return v.pool.concat(v.bonus??[])
+  if(g==='gathering')return v.guaranteed
+  if(g==='recipes')return [...v.ingredients,v.product]
+  return []
+}
+function subset(source,picks){
+  const f={...source,guides:{}}
+  for(const k of picks.guides??[])if(Object.hasOwn(source.guides,k))f.guides[k]=source.guides[k]
+  const needed=new Set(picks.items??[])
+  for(const g of groups.slice(1)){
+    f[g]=source[g].filter(v=>picks[g]?.includes(v.id))
+    for(const v of f[g])for(const ref of references(g,v))needed.add(ref.item)
+  }
+  f.items=source.items.filter(v=>needed.has(v.id))
+  return normalizePreset(f)
+}
+function definitions(s){
+  const built=Object.entries(stock).map(([id,[name,type,description]])=>({
+    id,name,kind:({'재료':'material','제작품':'product','수집품':'collectible'})[type],description,stackable:true,icon:id
+  }))
+  return [...built,...s.extra.items].map(v=>s.looks[v.id]?{...v,appearance:s.looks[v.id]}:v)
+}
+function toFile(s,sites,recipes){
+  const draws=s.lists.flatMap((v,i)=>v.once?[]:[{
+    id:'d'+i,name:v.name,kind:v.kind,cost:v.cost?{currency:v.currency||'코인',amount:v.cost}:null,
+    pool:v.pool.map(([item,weight])=>({item,weight,qty:v.quantities?.[item]??1})),
+    ...(v.bonus?{bonus:{item:v.bonus,qty:v.bonusQty??1}}:{})
+  }])
+  return normalizePreset({format:'mongle-pocket',schemaVersion:1,revision:1,name:'나의 주머니',guides:s.guides,items:definitions(s),draws,
+    gathering:[...sites.map(([item,name,qty],i)=>({id:'g'+i,name,guaranteed:[{item,qty}]})),...s.extra.gathering],
+    recipes:[...recipes.map(([item,needs],i)=>({id:'r'+i,name:stock[item][0],ingredients:Object.entries(needs).map(([item,qty])=>({item,qty})),product:{item,qty:1}})),...s.extra.recipes]})
+}
+function newSettings(){
+  return {guides:structuredClone(guideDefaults),origins:{},extra:{items:[],gathering:[],recipes:[]},looks:{},packs:{},profile:''}
+}
+const same=(a,b)=>JSON.stringify({...a,id:0})===JSON.stringify({...b,id:0})
+function mergeFile(s,input,sites,recipes){
+  const f=normalizePreset(input),local=toFile(s,sites,recipes),map=new Map(),stats={added:0,reused:0,collisions:[],locked:0}
+  for(const v of f.items){
+    const old=local.items.find(a=>same(a,v))
+    if(old){map.set(v.id,old.id);stats.reused++;continue}
+    if(local.items.some(a=>a.name===v.name))stats.collisions.push(v.name)
+    const id='item'+s.extra.items.length
+    map.set(v.id,id)
+    const next={...v,id}
+    s.extra.items.push(next);local.items.push(next);stats.added++
+  }
+  const remap=a=>({...a,item:map.get(a.item)})
+  for(const g of groups.slice(1))for(const v of f[g]){
+    const next=structuredClone(v)
+    if(g==='draws'){next.pool=v.pool.map(remap);if(v.bonus)next.bonus=remap(v.bonus)}
+    if(g==='recipes'){next.ingredients=v.ingredients.map(remap);next.product=remap(v.product)}
+    if(g==='gathering')next.guaranteed=v.guaranteed.map(remap)
+    if(local[g].some(a=>same(a,next))){stats.reused++;continue}
+    if(local[g].some(a=>a.name===next.name))stats.collisions.push(next.name)
+    next.id='u'+local[g].length
+    local[g].push(next);stats.added++
+    if(g==='draws'){
+      const {name,kind,cost,pool,bonus}=next
+      if(cost)stats.locked++
+      s.lists.push({name,kind,cost:cost?.amount??0,pool:pool.map(r=>[r.item,r.weight]),
+        quantities:Object.fromEntries(pool.map(r=>[r.item,r.qty])),imported:true,
+        ...(bonus?{bonus:bonus.item,bonusQty:bonus.qty}:{}),...(cost?{locked:true,currency:cost.currency}:{})})
+    }else s.extra[g].push(next)
+  }
+  for(const [k,v] of Object.entries(f.guides)){s.guides[k]=v;s.origins[k]='프리셋'}
+  requireValue(s.lists.length<=48,'저장할 뽑기 목록이 너무 많아요.')
+  toFile(s,sites,recipes)
+  return stats
+}
+
+
+const packKey=p=>p.packId+'@'+p.revision
+function normalizePack(p){
+  fields(p,['format','schemaVersion','packId','revision','name','author','license','parts'])
+  requireValue(p.format==='mongle-art'&&p.schemaVersion===1,'그래픽 팩 형식이나 버전을 확인하세요.')
+  const out={format:p.format,schemaVersion:1,packId:identifier(p.packId),revision:numberIn(p.revision,99999),
+    name:title(p.name),author:short(p.author??'',60,true),license:short(p.license??'',200,true)}
+  requireValue(p.parts?.length,'그래픽 팩이 비어 있어요.')
+  const parts=unique(p.parts,32)
+  out.parts=parts.map(v=>{
+    fields(v,['id','slot','name','tags','targets','art','family','anchor'])
+    const {slot,id,art}=v
+    requireValue(['mark','icon','body'].includes(slot),'부품 종류가 잘못됐어요.')
+    const size=slot==='mark'?12:32
+    fields(art,['type','source'])
+    requireValue(art.type==='rgba'&&typeof art.source==='string'&&art.source.length===size*size*8&&/^[a-f0-9]+$/.test(art.source),'픽셀 크기나 형식 오류 · '+id)
+    const pixels=art.source.match(/.{8}/g)
+    requireValue(pixels.every(c=>c.endsWith('ff')||c==='00000000')&&pixels.some(c=>c.endsWith('ff')),'빈 그림 또는 반투명 픽셀 · '+id)
+    requireValue(Array.isArray(v.tags)&&v.tags.length<=8,'태그는 최대 8개까지 허용해요.')
+    const part={id,slot,name:title(v.name),tags:v.tags.map(t=>title(t,24)),art:{type:'rgba',source:art.source}}
+    const point=t=>({x:numberIn(t.x,20,0),y:numberIn(t.y,20,0)})
+    if(slot==='mark'){
+      requireValue(Array.isArray(v.targets)&&v.targets.length&&v.targets.length<=48,'장식의 대상 몸체를 지정하세요.')
+      const seen=new Set()
+      part.targets=v.targets.map(t=>{
+        fields(t,['family','body','x','y'])
+        const family=kits.find(k=>k.id===t.family),key=t.family+'-'+t.body
+        const body=parts.find(b=>b.slot==='body'&&'local:'+b.id===t.body&&b.family===t.family)
+        requireValue(family&&(body||family.b.includes(t.body))&&!seen.has(key),'호환되지 않거나 중복된 몸체 · '+id)
+        seen.add(key)
+        return {family:t.family,body:t.body,...point(t.x===undefined&&t.y===undefined&&body?body.anchor:t)}
+      })
+    }else{
+      requireValue(kits.some(k=>k.id===v.family),'부품의 품목을 확인하세요.')
+      part.family=v.family
+      if(slot==='body')part.anchor=point(v.anchor)
+    }
+    return part
+  })
+  return out
+}
+function partialPack(pack,ids){
+  const set=new Set(ids)
+  for(const p of pack.parts)if(set.has(p.id))for(const t of p.targets??[])if(t.body.startsWith('local:'))set.add(t.body.slice(6))
+  return normalizePack({...pack,parts:pack.parts.filter(p=>set.has(p.id))})
+}
+function newShelf(){return {rev:0,presets:[],packs:[],installations:{}}}
+function shelfEdit(shelf,cmd){
+  requireValue(shelf.rev===cmd.libraryRev,'보관함이 변경됐어요. 다시 열어 주세요.')
+  const next=structuredClone(shelf)
+  if(cmd.remove){
+    requireValue(['presets','packs'].includes(cmd.remove))
+    const all=next[cmd.remove]
+    const target=all.splice(numberIn(cmd.index,all.length-1,0),1)[0]
+    if(cmd.remove==='packs')delete next.installations[packKey(target)]
+  }else{
+    const graphic=cmd.file?.format==='mongle-art'
+    const list=graphic?next.packs:next.presets
+    const file=graphic?normalizePack(cmd.file):normalizePreset(cmd.file)
+    const duplicate=list.find(v=>JSON.stringify(v)===JSON.stringify(file))
+    if(duplicate)return shelf
+    if(graphic)requireValue(!list.some(p=>packKey(p)===packKey(file)),'같은 팩 ID와 버전에 다른 내용이 있어요. 새 버전을 지정하세요.')
+    requireValue(list.length<32,'보관함이 가득 찼어요.')
+    list.push(file)
+    if(graphic)next.installations[packKey(file)]=next.rev+1
+  }
+  next.rev++
+  requireValue(JSON.stringify(next).length<=650000,'보관함 용량을 초과했어요. 다른 팩을 파일로 보관한 뒤 다시 시도하세요.')
+  return next
+}
+function usable(s,p,id,ai=false){
+  const grant=s.packs[packKey(p)]
+  return grant?.manual.includes(id)&&(!ai||grant.ai.includes(id))
+}
+function selectPack(s,p,manual,ai,installation=0){
+  const valid=a=>Array.isArray(a)&&a.length<=32&&a.every(id=>p.parts.some(v=>v.id===id))
+  requireValue(valid(manual)&&valid(ai)&&ai.every(id=>manual.includes(id)),'직접 사용하는 부품만 AI 후보로 허용할 수 있어요.')
+  for(const key of Object.keys(s.packs))if(key.startsWith(p.packId+'@'))delete s.packs[key]
+  if(manual.length)s.packs[packKey(p)]={manual,ai,installation}
+}
+function resolvePart(s,packs,look,ai=false){
+  const p=packs.find(v=>packKey(v)===packKey(look))
+  if(!p||!usable(s,p,look.partId,ai))return null
+  const part=p.parts.find(v=>v.id===look.partId),base=look.fallback
+  if(!part||!base)return null
+  if(part.slot!=='mark')return part.family===base.family&&!look.bodyId?{part}:null
+  const body=look.bodyId&&p.parts.find(v=>v.slot==='body'&&v.id===look.bodyId&&usable(s,p,v.id,ai))
+  if(look.bodyId&&!body)return null
+  const target=part.targets.find(t=>t.family===base.family&&t.body===(body?'local:'+body.id:base.body))
+  return target?{part,body,target}:null
+}
+function artOptions(s,packs,ai=false){
+  const options=[]
+  for(const pack of packs)for(const part of pack.parts){
+    if(!usable(s,pack,part.id,ai))continue
+    for(const t of part.targets??[{family:part.family}]){
+      const k=kits.find(k=>k.id===t.family)
+      const bodyId=t.body?.startsWith('local:')?t.body.slice(6):null
+      const fallback={family:k.id,body:bodyId?k.b[0]:t.body||k.b[0],color:'pink',mark:k.m[0]}
+      const look={packId:pack.packId,revision:pack.revision,partId:part.id,fallback,...(bodyId?{bodyId}:{})}
+      if(resolvePart(s,packs,look,ai))options.push({look,part,pack})
+    }
+  }
+  return options
+}
+
 const sites = [
   ['herb','풀잎 사이',2],['dew','이슬 웅덩이',2],['flower','꽃이 핀 언덕',1],
   ['berry','열매 덤불',2],['stone','반짝이는 바위',1]
@@ -10,7 +327,7 @@ function check(ok, message='선택한 항목을 확인해 주세요.') {
   if(!ok) throw new Error(message)
 }
 const whole=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max
-function validateList(input) {
+function validateList(input,allowed=ids) {
   check(input && typeof input.name==='string' && /^[^<>&"'\x00-\x1f]{1,20}$/u.test(input.name.trim()),'목록 이름은 특수 기호 없이 1~20자로 입력하세요.')
   check(['draw','mixed','choice'].includes(input.kind) && whole(input.cost,0,999))
   check(Array.isArray(input.pool)&&whole(input.pool.length,1,8),'후보를 1~8개 선택해 주세요.')
@@ -18,28 +335,23 @@ function validateList(input) {
   const pool=input.pool.map(row=>{
     check(Array.isArray(row)&&row.length===2)
     const [id,weight]=row
-    check(ids.includes(id)&&!used.has(id)&&whole(weight,1,1000),'후보와 가중치(1~1000)를 확인하세요.')
+    check(allowed.includes(id)&&!used.has(id)&&whole(weight,1,1000),'후보와 가중치(1~1000)를 확인하세요.')
     used.add(id)
     return [id,input.kind==='choice'?1:weight]
   })
   const list={name:input.name.trim(),kind:input.kind,cost:input.cost,pool}
-  if(input.kind==='mixed'){check(ids.includes(input.bonus));list.bonus=input.bonus}
+  if(input.kind==='mixed'){check(allowed.includes(input.bonus));list.bonus=input.bonus}
   return list
 }
 
-const items={
- p010:['별빛 물약','제작품','작은 별이 둥둥 떠다녀요.\n흔들면 은은한 보랏빛이 번져요.'],
- herb:['새싹풀','재료','갓 돋아난 부드러운 잎이에요.'],dew:['맑은 이슬','재료','아침 햇살을 머금은 물방울이에요.'],mush:['솜송이','재료','폭신한 갓 아래에 작은 얼굴이 숨어 있어요.'],stone:['보랏빛 결정','재료','빛에 비추면 안쪽에 작은 무늬가 보여요.'],
- flower:['분홍 꽃송이','재료','포근한 봄 향기가 나요.'],berry:['방울열매','재료','볼이 발갛게 물들 만큼 달콤해요.'],wood:['잔가지','재료','연둣빛 새순이 돋아난 가지예요.'],shell:['진주 조개','수집품','열면 아주 작은 파도 소리가 들려요.'],rabbit:['토끼 인형','수집품','긴 귀 끝이 분홍빛인 작은 친구예요.'],
- key:['별의 열쇠','수집품','어떤 보물함에 딱 맞을까요?'],star:['졸린 별','수집품','옆에 두면 좋은 꿈을 꾼대요.'],bell:['노을 방울','수집품','맑고 부드러운 소리가 나요.'],book:['작은 일기장','수집품','기억하고 싶은 순간을 모아 둬요.'],fish:['솜사탕 피쉬','수집품','솜사탕처럼 가벼운 물고기 인형이에요.'],
- p121:['꽃잎 물약','제작품','풀잎과 꽃잎으로 만든 청량한 물약이에요.'],p202:['딸기 달물약','제작품','꼬마 달이 담긴 달콤한 물약이에요.']};
-
 const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 6V4a3 3 0 0 1 6 0v2M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10H4zM4 12h16m-9-1v4h2v-4"/></svg>'
-const styles="\n*{box-sizing:border-box}\n:host{--ink:#48334e;--bg:#fff5db;--edge:#d99d7c;--soft:#f7dfbe;--brand:#9165c3;--deep:#654292;--tint:#eee1fc;--muted:#84615d;--line:#e0b995;--shadow:#b87659}\n.screen{margin:0;display:grid;place-items:center;min-height:100%;background:#3c2b62;color:var(--ink);font-family:\"Noto Sans KR\",\"Malgun Gothic\",sans-serif;font-size:14px;font-weight:600;letter-spacing:-.4px}\n.screen[data-t=\"1\"]{--bg:#fff3ea;--brand:#d85883;--deep:#a73866;--tint:#ffdee4;--soft:#ffe0ce;--line:#efb59d;--edge:#ea9879}\n.screen[data-t=\"2\"]{--bg:#fff3d8;--brand:#348276;--deep:#216155;--tint:#d6efe0;--soft:#f3d9af;--edge:#cc8c63;--line:#d9af84}\ncanvas,img{image-rendering:pixelated;vertical-align:middle;max-width:100%;user-select:none}\n#land{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}\n#sky{inset:0;position:absolute;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 57%,#30214a66,transparent 72%)}\nbutton,select{font:inherit;color:inherit;cursor:pointer;letter-spacing:inherit;touch-action:manipulation}\nbutton{border:none;background:none;padding:0;transition:transform .14s,filter .14s}\nbutton:not(:disabled):hover{filter:brightness(1.045);transform:translateY(-2px)}\nbutton:not(:disabled):active{transform:translateY(2px)}\nbutton:focus-visible,select:focus-visible{outline:3px solid #f5794d;outline-offset:2px}\nbutton:disabled{opacity:.6;cursor:default}\nmain{width:min(790px,95%);padding:24px 0}\n.panel{position:relative;background:var(--bg);border:4px solid var(--ink);border-radius:24px;box-shadow:inset 0 0 0 4px #fffbea,inset 0 -9px var(--edge),0 5px 0 #281a40,0 16px 0 #24134132,0 25px 70px #170e3a40;padding:18px 24px 27px}\nheader,.row,nav,.tools,footer,.stat,.btn,.group,.chip{display:flex;align-items:center}\nheader,footer,.row{justify-content:space-between;gap:8px}\nh1,h2,h3,p{margin:0;word-break:keep-all}\nh1{letter-spacing:-2px;font-size:27px;font-weight:950;line-height:1.12;text-shadow:0 2px #f4c0a2}\nh2{font-size:21px;letter-spacing:-1px;font-weight:900}\nh3{font-size:16px;font-weight:900}\nsmall,.muted{font-size:12px;color:var(--muted);font-weight:700}\n.sub{margin-top:4px;color:var(--deep);font:bold 10px monospace;letter-spacing:2.6px}\n.group,.tools,.stat,.chip{gap:7px}\n.stat{border-radius:24px;background:var(--soft);box-shadow:inset 0 2px 0 var(--line);padding:2px 13px 2px 5px;font:bold 16px monospace}\n.ico{width:34px;height:34px;border:2px solid var(--ink);border-radius:11px;background:#fffbed;box-shadow:0 2px var(--edge);font-size:19px;font-weight:bold}\nnav{margin:16px 0 18px;gap:8px}\nnav button{display:flex;align-items:center;justify-content:center;gap:7px;flex:1;height:51px;background:var(--soft);border:2px solid var(--line);box-shadow:0 3px var(--line),inset 0 3px #ffffff66;border-radius:13px;font-weight:850;font-size:16px}\nnav .on,.btn{background:var(--brand);color:#fff;border:2px solid var(--ink);box-shadow:inset 0 3px #ffffff54,inset 0 -4px #0002,0 3px var(--ink);text-shadow:0 1px 1px #33223866}\n.content{display:grid;grid-template-columns:1.32fr 1fr;gap:18px;min-height:357px}\n.left,.right{min-width:0}\n.left{display:flex;flex-direction:column;gap:12px}\n.right{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:9px;padding:13px 16px 17px;border:2px solid var(--line);background:#fffbed;border-radius:16px;box-shadow:inset 0 -4px #f2d9ba}\n.chips{display:flex;gap:4px;flex-wrap:wrap}\n.chip{font-size:13px;border-radius:10px;padding:6px 12px;color:#805a57}\n.chip.on,.badge{background:var(--tint);color:var(--deep);border-radius:9px;font-weight:800}\n.badge{display:inline-block;padding:4px 10px;font-size:12px}\n.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}\n.slot{position:relative;aspect-ratio:1;display:grid;place-items:center;background:var(--soft);border:2px solid var(--line);box-shadow:inset 0 4px #8c594512,0 2px #fff;border-radius:12px}\n.slot img{width:76%}\n.slot.empty:before{content:'✦';font-size:15px;color:var(--line)}\n.slot.on,.pick.on{border-color:var(--deep);background:var(--tint);box-shadow:0 0 0 2px var(--brand),inset 0 0 0 2px white}\n.qty{position:absolute;bottom:2px;right:5px;font:bold 13px monospace;color:var(--ink);text-shadow:1px 1px white,-1px -1px white,1px -1px white,-1px 1px white}\n.new{position:absolute;top:-6px;left:-4px;font:bold 10px monospace;color:white;background:#ce4e5d;border-radius:6px;padding:3px 5px;z-index:2}\n.stage{position:relative;display:grid;place-items:center;background:radial-gradient(ellipse,#fffaf2 0%,var(--tint) 72%);height:148px;border-radius:12px;overflow:hidden;isolation:isolate}\n.stage:before{content:'';position:absolute;inset:0;background:radial-gradient(#ffffffb0 1.5px,transparent 1.5px) 0 0/13px 13px;z-index:-2}\n.stage:after{content:'';position:absolute;width:35%;height:11%;background:#63337432;bottom:9%;border-radius:50%;z-index:-1}\n.stage img{animation:drift 3.6s infinite ease-in-out}\n.tw{position:absolute;color:#fff58d;text-shadow:0 2px #df8649,0 -1px #e5a54f;font-size:23px;animation:tw 2s ease-in-out infinite}\n.description{font-size:13px;line-height:1.66;color:#785959;min-height:44px;white-space:pre-line}\n.btn{justify-content:center;min-height:45px;border-radius:12px;font-weight:850;font-size:15px;gap:8px;padding:6px 10px;margin-top:auto;width:100%}\n.btn.gold{background:#ffbe51;color:var(--ink);text-shadow:none}\n.scene{position:relative;overflow:hidden;border:3px solid var(--ink);border-radius:16px;isolation:isolate;flex:1;min-height:245px;background:var(--deep)}\n.scene>canvas{position:absolute;width:100%;height:100%;object-fit:cover;z-index:-1}\n.object{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);width:52%;filter:drop-shadow(0 7px #24123450)}\n.object img{width:100%}\n.node{position:absolute;border:2px solid var(--ink);background:#fffff1e8;box-shadow:0 3px var(--ink);padding:4px;border-radius:30px}\n.node.on{background:#ffe58d;outline:3px solid white;animation:drift 2s infinite}\n.pick{border-radius:11px;border:2px solid var(--line);background:var(--bg);display:flex;align-items:center;text-align:left;padding:5px 9px;gap:9px;width:100%;font-size:13px}\n.pick span{flex:1}\n.pick b{font:bold 13px monospace;color:var(--deep)}\n.list{display:flex;flex-direction:column;gap:8px}\n.caption{font-size:13px;line-height:1.5;color:var(--muted);text-align:center}\nfooter{margin:16px 0 0;background:#2c2048e6;color:#fff5e5;border:2px solid #ffefd656;box-shadow:0 3px #2014366e;border-radius:17px;padding:7px 9px 7px 15px}\nfooter button{font-size:13px;padding:7px 14px;border-radius:10px;color:#f4e3fa}\nfooter .on{background:#ffda8c;color:var(--ink);box-shadow:inset 0 -3px #e9a362;font-weight:850}\nfooter small{color:#eee3fb}\n.layer{position:absolute;inset:0;background:#211435a8;display:grid;place-items:center;z-index:6;padding:16px;overflow-y:auto}\n.layer:empty{display:none}\n.dialog{width:min(360px,100%);text-align:center;display:flex;flex-direction:column;gap:13px;animation:pop .38s both}\n.close{position:absolute;right:15px;top:12px;font-size:25px;z-index:5}\n.fx{position:absolute;pointer-events:none;left:50%;top:41%;animation:burst .85s ease-out forwards;color:gold;font-size:23px;text-shadow:0 2px #e48549}\n.popword{font-size:26px;font-weight:950;color:var(--deep);transform:rotate(-5deg)}\n.result .stage{height:185px;background:repeating-conic-gradient(from 20deg,#fff5cd 0 12deg,#ffe6ba 12deg 24deg)}\n.result .stage img{animation:pop .44s both}\n.mini{font-size:13px;color:var(--deep);font-weight:800;padding:6px}\n.swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--ink)}\n.swatch.on{outline:2px solid var(--ink);outline-offset:3px}\n.edit{display:flex;justify-content:center;gap:12px}\n.edit button:not(.swatch){padding:4px;border-radius:8px}\n.edit .on{background:var(--tint);box-shadow:0 0 0 2px var(--deep)}\n.working .object img{animation:shake .15s 3}\n.toss{position:absolute;left:50%;top:51%;width:55px;z-index:4;pointer-events:none;animation:drop .66s cubic-bezier(.3,0,.5,1) both}\n.toss.ingredient{animation:stir .56s ease-in both}\n.toss.ingredient.second{animation-delay:.12s}\n@keyframes drop{0%,18%{transform:translate(-50%,50%) scale(.15);opacity:0}40%{transform:translate(-50%,95%) rotate(-20deg) scale(.86);opacity:1}75%{transform:translate(-50%,-64%) rotate(12deg) scale(1.18)}100%{transform:translate(-50%,-50%) scale(1.4)}}\n@keyframes stir{0%{transform:translate(var(--side),-20%) rotate(-30deg) scale(.5);opacity:0}48%{transform:translate(calc(var(--side) * .6),-160%) rotate(15deg) scale(1);opacity:1}100%{transform:translate(-50%,-9%) rotate(92deg) scale(.15);opacity:0}}\n.working .node.on{animation:pluck .44s both}\n.working button{pointer-events:none}\n.fly{position:absolute;z-index:10;pointer-events:none;transition:transform .5s cubic-bezier(.36,-.5,.78,.78),opacity .52s}\n@keyframes pluck{50%{transform:translateY(-25px) scale(1.18)}100%{transform:translateY(-45px) scale(.4);opacity:.1}}\n@keyframes shake{25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}\n@keyframes drift{50%{transform:translateY(-5px)}}\n@keyframes tw{50%{opacity:.4;transform:scale(.7)}}\n@keyframes pop{0%{transform:scale(.42);opacity:0}64%{transform:scale(1.09)}85%{transform:scale(.96)}100%{transform:scale(1)}}\n@keyframes burst{0%{transform:translate(-50%,-50%) scale(.4)}70%{opacity:1}100%{transform:translate(var(--x),var(--y)) rotate(100deg);opacity:0}}\n.reduced *{animation:none!important;transition:none!important}\n.reduced .fx,.reduced .toss{display:none}\n@media(max-width:680px){\nmain{width:min(96%,470px);padding:10px 0}\n.panel{padding:13px 13px 19px;border-radius:19px;border-width:3px}\nh1{font-size:22px}.sub{font-size:8px;letter-spacing:1.5px}.logo img{width:41px}\n.tools,.group{gap:5px}.stat{font-size:14px;padding:2px 8px 2px 2px}.ico{width:31px;height:31px}\nnav{gap:5px;margin:13px 0}nav button{height:42px;gap:3px;font-size:13px;border-radius:10px}nav img{width:25px}\n.content{grid-template-columns:1fr;gap:12px;min-height:0}.left{gap:8px}.grid{gap:5px}.slot img{width:min(72%,54px)}\n.right{gap:7px;padding:11px 13px 14px}.right.detail{display:grid;grid-template-columns:32% 1fr;text-align:left;column-gap:13px;align-items:center}\n.right.detail .stage{grid-row:span 3;height:110px}.detail .stage img{width:85%}.detail .btn{grid-column:span 2}\nh2{font-size:18px}.description{font-size:12px;min-height:0}.chip{padding:5px 9px}.scene{height:204px;flex:none;min-height:0}.object{width:164px}\n.list{gap:5px}.pick{padding:3px 7px}.pick img{width:32px}.right:not(.detail) .list{display:grid;grid-template-columns:1fr 1fr;gap:7px}.right:not(.detail) .pick{gap:4px;font-size:12px}\nfooter{margin-top:11px;padding:5px;justify-content:center}footer button{padding:7px 9px}footer small{display:none}.tools{gap:5px}\n}\n@media(max-width:365px){.sub{display:none}.logo img{width:34px}.panel{padding-left:9px;padding-right:9px}.chip{padding:5px 6px}footer button{font-size:12px}nav img{width:21px}.stat img{width:23px}}\n\n.layer:has(.workshop){padding:14px}\n.workshop{width:min(790px,100%);gap:15px;max-width:100%;min-width:0;align-self:safe center;animation:none}\n.workhead{display:flex;gap:10px;align-items:center}\n.workhead h2{font-size:24px;letter-spacing:-1.4px}\n.kinds{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}\n.kit,.mark,.shape{display:flex;flex-direction:column;align-items:center;font-size:12px;gap:1px;padding:4px 0 6px;border:2px solid transparent;border-radius:11px;color:var(--ink);min-width:0}\n.kit{background:var(--soft)}\n.kit.on,.mark.on,.shape.on{border-color:var(--deep);background:var(--tint);color:var(--deep);box-shadow:0 2px 0 var(--deep)}\n.workgrid{display:grid;grid-template-columns: .86fr 1.14fr;gap:18px}\n.view,.controls{border:2px solid var(--line);border-radius:16px;background:#fffbef;padding:13px;min-width:0;display:flex;flex-direction:column;gap:12px;justify-content:space-between}\n.view .art{height:214px}\n.view h3{font-size:16px}\n.outputs,.options{display:flex;justify-content:space-between;align-items:center;gap:6px}\n.outputs .mini{flex:1;background:var(--tint);border-radius:8px;font-size:13px;font-weight:850;padding:7px}\n.controls{gap:8px;padding:12px 16px}\n.pickrow h3{font-size:13px;color:var(--muted);text-align:left;margin:0 0 4px}\n.shape,.mark{flex:1;background:var(--bg);font-size:12px;font-weight:750}\n.shape{flex-direction:row;justify-content:center;gap:3px;padding:6px 0}\n.palette{width:32px;height:32px;border:2px solid var(--ink);border-radius:10px;box-shadow:inset 0 3px 0 #ffffff8a,inset 0 -4px #0001;color:white;text-shadow:0 1px 3px #371338;font-size:16px;font-weight:1000}\n.palette.on{outline:2px solid var(--deep);outline-offset:2px}\n.controls .mini{font-size:13px}\n.workbottom .btn{width:53%}\n.importBox{display:grid;text-align:left;gap:4px}\n.importBox textarea{font:12px/1.5 Consolas,monospace;resize:vertical;color:var(--ink);width:100%;height:130px;border:2px solid var(--line);border-radius:7px;padding:6px}\n#message{color:#aa3845;font-size:12px}\n@media(max-width:760px){\n .workshop{width:min(445px,100%);padding:11px 11px 18px;gap:10px}\n .kinds{grid-template-columns:repeat(6,1fr)}\n .kit{font-size:11px;padding:1px 0 3px}.kit img{width:31px}\n .workgrid{grid-template-columns:100%;gap:9px}\n .view{display:grid;grid-template-columns:34% 1fr;align-items:center;gap:4px 8px;padding:7px}\n .view h3{font-size:14px}.view .art{height:102px;grid-row:span 2}.art img{width:92px}\n .controls{padding:7px 10px;gap:5px}\n .shape img,.mark img{width:34px}.shape{padding:1px}.shape,.mark{font-size:11px}\n .palette{width:min(8vw,32px);height:min(8vw,32px)}\n .workbottom .btn{font-size:13px;width:64%}\n .workhead h2{font-size:20px}.workbottom .mini{font-size:12px}\n .layer:has(.workshop){padding:6px}\n .outputs .mini{font-size:11px;padding:6px 1px}\n .importBox textarea{height:105px}\n}\n@media(max-width:360px){.shape img{width:26px}.shape{gap:0}.kit span,.mark span,.shape{font-size:10px}.controls{padding:7px}.workshop{padding:11px 7px 17px}.options{gap:3px}}\n\n:host{display:block;position:relative;width:100%;height:100%;isolation:isolate;color-scheme:light}\n.screen{height:100%;position:relative;isolation:isolate;overflow:hidden;line-height:1.45;border-radius:22px;display:block}\nmain{width:100%;height:100%;overflow:auto;padding:14px;scrollbar-width:thin}\nmain>.panel,footer{max-width:790px;margin-inline:auto}\nfooter{background:#2c2048}\nbutton,input,select{font-family:inherit}\nselect,input{min-width:0;max-width:100%;padding:7px;background:#fff9ec;color:var(--ink);border:2px solid var(--line);border-radius:8px;font-size:14px}\nselect{width:100%;text-overflow:ellipsis}\n.layer{align-items:safe center;overflow:auto}\n.panel.dialog{max-height:100%;overflow-y:auto;box-shadow:inset 0 -6px var(--edge)}\n.dialog.workshop{max-height:none}\n.editor{width:min(470px,100%)}\n.editor label{display:flex;gap:6px;text-align:left;align-items:center;justify-content:space-between}\n.editor label>*{width:65%}\n.editor .weights{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px}\n.weights label{font-size:12px;gap:3px}\n.weights label input{width:52px;padding:4px}\n.weights img{width:23px}\n.weights label span{flex:1}\n.claimed{background:var(--soft);padding:8px;border-radius:8px}\n.loading{color:var(--ink);text-align:center;background:var(--bg);padding:28px;border-radius:18px}\n.working{opacity:.85}\n.right .pick{padding-top:3px;padding-bottom:3px}\n.right .list{max-height:217px;overflow:auto;padding:3px}\n.logitem{display:flex;align-items:center;gap:9px;padding:8px;text-align:left;background:var(--bg);border-radius:10px}\n.logitem{width:100%}\n.logitem span{flex:1}\n.logitem small{display:block}\n@media(max-width:680px){\n main{padding:5px;width:100%}\n footer{flex-wrap:wrap;gap:2px}\n footer button{padding:7px}\n .tools{gap:3px}\n .ico{width:28px;height:30px}\n .stat{font-size:12px;padding-right:5px}\n .logo img{width:33px}\n h1{font-size:19px}\n .sub{display:none}\n .editor .weights{grid-template-columns:1fr}\n .screen{border-radius:0}\n .left>.row>small{margin-right:26px}\n}\n@media(max-width:375px){.stat img{width:21px}.logo img{width:26px}.tools .ico{width:25px}h1{font-size:17px}}\n"
+const styles="\n*{box-sizing:border-box}\n:host{--ink:#48334e;--bg:#fff5db;--edge:#d99d7c;--soft:#f7dfbe;--brand:#9165c3;--deep:#654292;--tint:#eee1fc;--muted:#84615d;--line:#e0b995;--shadow:#b87659}\n.screen{margin:0;display:grid;place-items:center;min-height:100%;background:#3c2b62;color:var(--ink);font-family:\"Noto Sans KR\",\"Malgun Gothic\",sans-serif;font-size:14px;font-weight:600;letter-spacing:-.4px}\n.screen[data-t=\"1\"]{--bg:#fff3ea;--brand:#d85883;--deep:#a73866;--tint:#ffdee4;--soft:#ffe0ce;--line:#efb59d;--edge:#ea9879}\n.screen[data-t=\"2\"]{--bg:#fff3d8;--brand:#348276;--deep:#216155;--tint:#d6efe0;--soft:#f3d9af;--edge:#cc8c63;--line:#d9af84}\ncanvas,img{image-rendering:pixelated;vertical-align:middle;max-width:100%;user-select:none}\n#land{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}\n#sky{inset:0;position:absolute;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 57%,#30214a66,transparent 72%)}\nbutton,select{font:inherit;color:inherit;cursor:pointer;letter-spacing:inherit;touch-action:manipulation}\nbutton{border:none;background:none;padding:0;transition:transform .14s,filter .14s}\nbutton:not(:disabled):hover{filter:brightness(1.045);transform:translateY(-2px)}\nbutton:not(:disabled):active{transform:translateY(2px)}\nbutton:focus-visible,select:focus-visible{outline:3px solid #f5794d;outline-offset:2px}\nbutton:disabled{opacity:.6;cursor:default}\nmain{width:min(790px,95%);padding:24px 0}\n.panel{position:relative;background:var(--bg);border:4px solid var(--ink);border-radius:24px;box-shadow:inset 0 0 0 4px #fffbea,inset 0 -9px var(--edge),0 5px 0 #281a40,0 16px 0 #24134132,0 25px 70px #170e3a40;padding:18px 24px 27px}\nheader,.row,nav,.tools,footer,.stat,.btn,.group,.chip{display:flex;align-items:center}\nheader,footer,.row{justify-content:space-between;gap:8px}\nh1,h2,h3,p{margin:0;word-break:keep-all}\nh1{letter-spacing:-2px;font-size:27px;font-weight:950;line-height:1.12;text-shadow:0 2px #f4c0a2}\nh2{font-size:21px;letter-spacing:-1px;font-weight:900}\nh3{font-size:16px;font-weight:900}\nsmall,.muted{font-size:12px;color:var(--muted);font-weight:700}\n.sub{margin-top:4px;color:var(--deep);font:bold 10px monospace;letter-spacing:2.6px}\n.group,.tools,.stat,.chip{gap:7px}\n.stat{border-radius:24px;background:var(--soft);box-shadow:inset 0 2px 0 var(--line);padding:2px 13px 2px 5px;font:bold 16px monospace}\n.ico{width:34px;height:34px;border:2px solid var(--ink);border-radius:11px;background:#fffbed;box-shadow:0 2px var(--edge);font-size:19px;font-weight:bold}\nnav{margin:16px 0 18px;gap:8px}\nnav button{display:flex;align-items:center;justify-content:center;gap:7px;flex:1;height:51px;background:var(--soft);border:2px solid var(--line);box-shadow:0 3px var(--line),inset 0 3px #ffffff66;border-radius:13px;font-weight:850;font-size:16px}\nnav .on,.btn{background:var(--brand);color:#fff;border:2px solid var(--ink);box-shadow:inset 0 3px #ffffff54,inset 0 -4px #0002,0 3px var(--ink);text-shadow:0 1px 1px #33223866}\n.content{display:grid;grid-template-columns:1.32fr 1fr;gap:18px;min-height:357px}\n.left,.right{min-width:0}\n.left{display:flex;flex-direction:column;gap:12px}\n.right{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:9px;padding:13px 16px 17px;border:2px solid var(--line);background:#fffbed;border-radius:16px;box-shadow:inset 0 -4px #f2d9ba}\n.chips{display:flex;gap:4px;flex-wrap:wrap}\n.chip{font-size:13px;border-radius:10px;padding:6px 12px;color:#805a57}\n.chip.on,.badge{background:var(--tint);color:var(--deep);border-radius:9px;font-weight:800}\n.badge{display:inline-block;padding:4px 10px;font-size:12px}\n.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}\n.slot{position:relative;aspect-ratio:1;display:grid;place-items:center;background:var(--soft);border:2px solid var(--line);box-shadow:inset 0 4px #8c594512,0 2px #fff;border-radius:12px}\n.slot img{width:76%}\n.slot.empty:before{content:'✦';font-size:15px;color:var(--line)}\n.slot.on,.pick.on{border-color:var(--deep);background:var(--tint);box-shadow:0 0 0 2px var(--brand),inset 0 0 0 2px white}\n.qty{position:absolute;bottom:2px;right:5px;font:bold 13px monospace;color:var(--ink);text-shadow:1px 1px white,-1px -1px white,1px -1px white,-1px 1px white}\n.new{position:absolute;top:-6px;left:-4px;font:bold 10px monospace;color:white;background:#ce4e5d;border-radius:6px;padding:3px 5px;z-index:2}\n.stage{position:relative;display:grid;place-items:center;background:radial-gradient(ellipse,#fffaf2 0%,var(--tint) 72%);height:148px;border-radius:12px;overflow:hidden;isolation:isolate}\n.stage:before{content:'';position:absolute;inset:0;background:radial-gradient(#ffffffb0 1.5px,transparent 1.5px) 0 0/13px 13px;z-index:-2}\n.stage:after{content:'';position:absolute;width:35%;height:11%;background:#63337432;bottom:9%;border-radius:50%;z-index:-1}\n.stage img{animation:drift 3.6s infinite ease-in-out}\n.tw{position:absolute;color:#fff58d;text-shadow:0 2px #df8649,0 -1px #e5a54f;font-size:23px;animation:tw 2s ease-in-out infinite}\n.description{font-size:13px;line-height:1.66;color:#785959;min-height:44px;white-space:pre-line}\n.btn{justify-content:center;min-height:45px;border-radius:12px;font-weight:850;font-size:15px;gap:8px;padding:6px 10px;margin-top:auto;width:100%}\n.btn.gold{background:#ffbe51;color:var(--ink);text-shadow:none}\n.scene{position:relative;overflow:hidden;border:3px solid var(--ink);border-radius:16px;isolation:isolate;flex:1;min-height:245px;background:var(--deep)}\n.scene>canvas{position:absolute;width:100%;height:100%;object-fit:cover;z-index:-1}\n.object{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);width:52%;filter:drop-shadow(0 7px #24123450)}\n.object img{width:100%}\n.node{position:absolute;border:2px solid var(--ink);background:#fffff1e8;box-shadow:0 3px var(--ink);padding:4px;border-radius:30px}\n.node.on{background:#ffe58d;outline:3px solid white;animation:drift 2s infinite}\n.pick{border-radius:11px;border:2px solid var(--line);background:var(--bg);display:flex;align-items:center;text-align:left;padding:5px 9px;gap:9px;width:100%;font-size:13px}\n.pick span{flex:1}\n.pick b{font:bold 13px monospace;color:var(--deep)}\n.list{display:flex;flex-direction:column;gap:8px}\n.caption{font-size:13px;line-height:1.5;color:var(--muted);text-align:center}\nfooter{margin:16px 0 0;background:#2c2048e6;color:#fff5e5;border:2px solid #ffefd656;box-shadow:0 3px #2014366e;border-radius:17px;padding:7px 9px 7px 15px}\nfooter button{font-size:13px;padding:7px 14px;border-radius:10px;color:#f4e3fa}\nfooter .on{background:#ffda8c;color:var(--ink);box-shadow:inset 0 -3px #e9a362;font-weight:850}\nfooter small{color:#eee3fb}\n.layer{position:absolute;inset:0;background:#211435a8;display:grid;place-items:center;z-index:6;padding:16px;overflow-y:auto}\n.layer:empty{display:none}\n.dialog{width:min(360px,100%);text-align:center;display:flex;flex-direction:column;gap:13px;animation:pop .38s both}\n.close{position:absolute;right:15px;top:12px;font-size:25px;z-index:5}\n.fx{position:absolute;pointer-events:none;left:50%;top:41%;animation:burst .85s ease-out forwards;color:gold;font-size:23px;text-shadow:0 2px #e48549}\n.popword{font-size:26px;font-weight:950;color:var(--deep);transform:rotate(-5deg)}\n.result .stage{height:185px;background:repeating-conic-gradient(from 20deg,#fff5cd 0 12deg,#ffe6ba 12deg 24deg)}\n.result .stage img{animation:pop .44s both}\n.mini{font-size:13px;color:var(--deep);font-weight:800;padding:6px}\n.swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--ink)}\n.swatch.on{outline:2px solid var(--ink);outline-offset:3px}\n.edit{display:flex;justify-content:center;gap:12px}\n.edit button:not(.swatch){padding:4px;border-radius:8px}\n.edit .on{background:var(--tint);box-shadow:0 0 0 2px var(--deep)}\n.working .object img{animation:shake .15s 3}\n.toss{position:absolute;left:50%;top:51%;width:55px;z-index:4;pointer-events:none;animation:drop .66s cubic-bezier(.3,0,.5,1) both}\n.toss.ingredient{animation:stir .56s ease-in both}\n.toss.ingredient.second{animation-delay:.12s}\n@keyframes drop{0%,18%{transform:translate(-50%,50%) scale(.15);opacity:0}40%{transform:translate(-50%,95%) rotate(-20deg) scale(.86);opacity:1}75%{transform:translate(-50%,-64%) rotate(12deg) scale(1.18)}100%{transform:translate(-50%,-50%) scale(1.4)}}\n@keyframes stir{0%{transform:translate(var(--side),-20%) rotate(-30deg) scale(.5);opacity:0}48%{transform:translate(calc(var(--side) * .6),-160%) rotate(15deg) scale(1);opacity:1}100%{transform:translate(-50%,-9%) rotate(92deg) scale(.15);opacity:0}}\n.working .node.on{animation:pluck .44s both}\n.working button{pointer-events:none}\n.fly{position:absolute;z-index:10;pointer-events:none;transition:transform .5s cubic-bezier(.36,-.5,.78,.78),opacity .52s}\n@keyframes pluck{50%{transform:translateY(-25px) scale(1.18)}100%{transform:translateY(-45px) scale(.4);opacity:.1}}\n@keyframes shake{25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}\n@keyframes drift{50%{transform:translateY(-5px)}}\n@keyframes tw{50%{opacity:.4;transform:scale(.7)}}\n@keyframes pop{0%{transform:scale(.42);opacity:0}64%{transform:scale(1.09)}85%{transform:scale(.96)}100%{transform:scale(1)}}\n@keyframes burst{0%{transform:translate(-50%,-50%) scale(.4)}70%{opacity:1}100%{transform:translate(var(--x),var(--y)) rotate(100deg);opacity:0}}\n.reduced *{animation:none!important;transition:none!important}\n.reduced .fx,.reduced .toss{display:none}\n@media(max-width:680px){\nmain{width:min(96%,470px);padding:10px 0}\n.panel{padding:13px 13px 19px;border-radius:19px;border-width:3px}\nh1{font-size:22px}.sub{font-size:8px;letter-spacing:1.5px}.logo img{width:41px}\n.tools,.group{gap:5px}.stat{font-size:14px;padding:2px 8px 2px 2px}.ico{width:31px;height:31px}\nnav{gap:5px;margin:13px 0}nav button{height:42px;gap:3px;font-size:13px;border-radius:10px}nav img{width:25px}\n.content{grid-template-columns:1fr;gap:12px;min-height:0}.left{gap:8px}.grid{gap:5px}.slot img{width:min(72%,54px)}\n.right{gap:7px;padding:11px 13px 14px}.right.detail{display:grid;grid-template-columns:32% 1fr;text-align:left;column-gap:13px;align-items:center}\n.right.detail .stage{grid-row:span 3;height:110px}.detail .stage img{width:85%}.detail .btn{grid-column:span 2}\nh2{font-size:18px}.description{font-size:12px;min-height:0}.chip{padding:5px 9px}.scene{height:204px;flex:none;min-height:0}.object{width:164px}\n.list{gap:5px}.pick{padding:3px 7px}.pick img{width:32px}.right:not(.detail) .list{display:grid;grid-template-columns:1fr 1fr;gap:7px}.right:not(.detail) .pick{gap:4px;font-size:12px}\nfooter{margin-top:11px;padding:5px;justify-content:center}footer button{padding:7px 9px}footer small{display:none}.tools{gap:5px}\n}\n@media(max-width:365px){.sub{display:none}.logo img{width:34px}.panel{padding-left:9px;padding-right:9px}.chip{padding:5px 6px}footer button{font-size:12px}nav img{width:21px}.stat img{width:23px}}\n\n.layer:has(.workshop){padding:14px}\n.workshop{width:min(790px,100%);gap:15px;max-width:100%;min-width:0;align-self:safe center;animation:none}\n.workhead{display:flex;gap:10px;align-items:center}\n.workhead h2{font-size:24px;letter-spacing:-1.4px}\n.kinds{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}\n.kit,.mark,.shape{display:flex;flex-direction:column;align-items:center;font-size:12px;gap:1px;padding:4px 0 6px;border:2px solid transparent;border-radius:11px;color:var(--ink);min-width:0}\n.kit{background:var(--soft)}\n.kit.on,.mark.on,.shape.on{border-color:var(--deep);background:var(--tint);color:var(--deep);box-shadow:0 2px 0 var(--deep)}\n.workgrid{display:grid;grid-template-columns: .86fr 1.14fr;gap:18px}\n.view,.controls{border:2px solid var(--line);border-radius:16px;background:#fffbef;padding:13px;min-width:0;display:flex;flex-direction:column;gap:12px;justify-content:space-between}\n.view .art{height:214px}\n.view h3{font-size:16px}\n.outputs,.options{display:flex;justify-content:space-between;align-items:center;gap:6px}\n.outputs .mini{flex:1;background:var(--tint);border-radius:8px;font-size:13px;font-weight:850;padding:7px}\n.controls{gap:8px;padding:12px 16px}\n.pickrow h3{font-size:13px;color:var(--muted);text-align:left;margin:0 0 4px}\n.shape,.mark{flex:1;background:var(--bg);font-size:12px;font-weight:750}\n.shape{flex-direction:row;justify-content:center;gap:3px;padding:6px 0}\n.palette{width:32px;height:32px;border:2px solid var(--ink);border-radius:10px;box-shadow:inset 0 3px 0 #ffffff8a,inset 0 -4px #0001;color:white;text-shadow:0 1px 3px #371338;font-size:16px;font-weight:1000}\n.palette.on{outline:2px solid var(--deep);outline-offset:2px}\n.controls .mini{font-size:13px}\n.workbottom .btn{width:53%}\n.importBox{display:grid;text-align:left;gap:4px}\n.importBox textarea{font:12px/1.5 Consolas,monospace;resize:vertical;color:var(--ink);width:100%;height:130px;border:2px solid var(--line);border-radius:7px;padding:6px}\n#message{color:#aa3845;font-size:12px}\n@media(max-width:760px){\n .workshop{width:min(445px,100%);padding:11px 11px 18px;gap:10px}\n .kinds{grid-template-columns:repeat(6,1fr)}\n .kit{font-size:11px;padding:1px 0 3px}.kit img{width:31px}\n .workgrid{grid-template-columns:100%;gap:9px}\n .view{display:grid;grid-template-columns:34% 1fr;align-items:center;gap:4px 8px;padding:7px}\n .view h3{font-size:14px}.view .art{height:102px;grid-row:span 2}.art img{width:92px}\n .controls{padding:7px 10px;gap:5px}\n .shape img,.mark img{width:34px}.shape{padding:1px}.shape,.mark{font-size:11px}\n .palette{width:min(8vw,32px);height:min(8vw,32px)}\n .workbottom .btn{font-size:13px;width:64%}\n .workhead h2{font-size:20px}.workbottom .mini{font-size:12px}\n .layer:has(.workshop){padding:6px}\n .outputs .mini{font-size:11px;padding:6px 1px}\n .importBox textarea{height:105px}\n}\n@media(max-width:360px){.shape img{width:26px}.shape{gap:0}.kit span,.mark span,.shape{font-size:10px}.controls{padding:7px}.workshop{padding:11px 7px 17px}.options{gap:3px}}\n\n:host{display:block;position:relative;width:100%;height:100%;isolation:isolate;color-scheme:light}\n.screen{height:100%;position:relative;isolation:isolate;overflow:hidden;line-height:1.45;border-radius:22px;display:block}\nmain{width:100%;height:100%;overflow:auto;padding:14px;scrollbar-width:thin}\nmain>.panel,footer{max-width:790px;margin-inline:auto}\nfooter{background:#2c2048}\nbutton,input,select{font-family:inherit}\nselect,input{min-width:0;max-width:100%;padding:7px;background:#fff9ec;color:var(--ink);border:2px solid var(--line);border-radius:8px;font-size:14px}\nselect{width:100%;text-overflow:ellipsis}\n.layer{align-items:safe center;overflow:auto}\n.panel.dialog{max-height:100%;overflow-y:auto;box-shadow:inset 0 -6px var(--edge)}\n.dialog.workshop{max-height:none}\n.editor{width:min(470px,100%)}\n.editor label{display:flex;gap:6px;text-align:left;align-items:center;justify-content:space-between}\n.editor label>*{width:65%}\n.editor .weights{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px}\n.weights label{font-size:12px;gap:3px}\n.weights label input{width:52px;padding:4px}\n.weights img{width:23px}\n.weights label span{flex:1}\n.claimed{background:var(--soft);padding:8px;border-radius:8px}\n.loading{color:var(--ink);text-align:center;background:var(--bg);padding:28px;border-radius:18px}\n.working{opacity:.85}\n.right .pick{padding-top:3px;padding-bottom:3px}\n.right .list{max-height:217px;overflow:auto;padding:3px}\n.logitem{display:flex;align-items:center;gap:9px;padding:8px;text-align:left;background:var(--bg);border-radius:10px}\n.logitem{width:100%}\n.logitem span{flex:1}\n.logitem small{display:block}\n@media(max-width:680px){\n main{padding:5px;width:100%}\n footer{flex-wrap:wrap;gap:2px}\n footer button{padding:7px}\n .tools{gap:3px}\n .ico{width:28px;height:30px}\n .stat{font-size:12px;padding-right:5px}\n .logo img{width:33px}\n h1{font-size:19px}\n .sub{display:none}\n .editor .weights{grid-template-columns:1fr}\n .screen{border-radius:0}\n .left>.row>small{margin-right:26px}\n}\n@media(max-width:375px){.stat img{width:21px}.logo img{width:26px}.tools .ico{width:25px}h1{font-size:17px}}\n\n.dialog.settings{width:min(660px,100%);text-align:left;gap:10px;padding:20px;overflow:auto;display:block}\n.settings .sheetHead,.settings .line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}\n.settings .sheetHead{padding-right:26px;margin-bottom:14px}\n.sheetHead h2{font-size:20px}\n.sheetBody,.settings section,.settings .field,.settings details[open]{display:flex;flex-direction:column;gap:9px;min-width:0}\n.settings section,.settings details,.settings #summary{background:var(--soft);border:1px solid var(--line);padding:10px;border-radius:13px;overflow-wrap:anywhere}\n.settings section section,.settings details section{background:#fff9ef;margin-top:6px}\n.settings p,.settings small{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);line-height:1.6;font-size:13px;display:block}\n.settings p{margin:1px 0}\n.settings summary{cursor:pointer;font-weight:800}\n.settings pre{white-space:pre-wrap;font:12px/1.5 monospace;max-height:225px;overflow:auto}\n.settings .field{flex:1;gap:4px;font-size:13px}\n.settings .field span,.tick{display:flex;gap:6px;align-items:center}\n.settings .line>b{flex:1;min-width:95px}\n.settings input:not([type=checkbox]),.settings textarea{display:block;width:100%;border:2px solid var(--line);border-radius:9px;color:var(--ink);background:#fffdf5;font:inherit;font-size:14px;padding:8px;min-width:0}\n.settings textarea{resize:vertical;min-height:72px;line-height:1.45}\n.settings .tick{cursor:pointer;min-height:28px;overflow-wrap:anywhere}\n.settings input[type=checkbox]{appearance:auto;accent-color:var(--brand);width:18px;height:18px;flex-shrink:0}\n.tiles,.targets,.amounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}\n.targets,.amounts{max-height:255px;overflow:auto}\n.amounts .field{flex-direction:row;align-items:center;justify-content:space-between}\n.settings .amounts input[type=number]{width:62px}\n.settings .tile{padding:15px 10px;display:flex;justify-content:space-between;align-items:center;text-align:left;gap:8px;background:var(--soft);border-radius:15px;border:2px solid var(--line);box-shadow:0 3px var(--line);overflow-wrap:anywhere}\n.tile span{flex:1}.tile:hover{background:var(--tint)}.tile b{font-size:15px}\n.settings .mini{min-height:34px;background:var(--tint);color:var(--ink);padding:6px 10px}\n.settings .line .btn{flex:1;min-width:115px}\n.settings #status:not(:empty){position:sticky;bottom:0;padding:9px;background:var(--ink);color:white;border-radius:10px;margin-top:7px;text-align:center}\n.settings .catalog .line{background:var(--soft);padding:6px;margin:5px 0;border-radius:12px;justify-content:space-between}\n.settings img{flex-shrink:0}\n.needs{flex-wrap:wrap}\n.grid{max-height:340px;overflow:auto;align-content:start;padding:4px}\n.right,.left,.pick span{min-width:0;overflow-wrap:anywhere}\n@media(max-width:560px){\n .tiles,.targets,.amounts{grid-template-columns:minmax(0,1fr)}\n .dialog.settings{padding:14px}\n .settings .close{right:22px}\n .settings .tile{padding:9px}\n .settings .line .field{min-width:100px}\n .grid{max-height:290px}\n .settings input:not([type=checkbox]),.settings textarea,.settings select{font-size:16px}\n footer{justify-content:center}\n}\n"
+const stockRecipes=recipes,stockIds=ids
 export function setup(ctx){
  const win=document.defaultView
  const getChat=()=>ctx.getActiveChat?.()?.chatId||''
- const tabs=['가방','뽑기','채집','제작'],tabicons=['bag','capsule','herb','pot'],nodes=sites
+ const tabs=['가방','뽑기','채집','제작'],tabicons=['bag','capsule','herb','pot']
+ let nodes=sites,recipes=stockRecipes,ids=stockIds,items=stock,shelf=newShelf()
  const cache=Object.create(null)
  let theme=0,tab=0,filter=0,chosen='p010',spot=0,recipe=0,coins=0,bag={},seen='',motion=true
  let state=null,listIndex=0,choice='',busy=false,opened=false,chat='',generation=0,pending=null,returnFocus=null
@@ -56,7 +368,7 @@ export function setup(ctx){
  widget.setVisible(false)
  widget.root.style.width='100%';widget.root.style.height='100%'
  const host=document.createElement('div')
- host.dataset.monglePocket='0.1.0'
+ host.dataset.monglePocket='0.2.0'
  widget.root.append(host)
  const root=host.attachShadow({mode:'open'})
  root.innerHTML='<style>'+styles+'</style><div class="screen"><canvas id="land"></canvas><div id="sky"></div><main><section class="panel" id="app"></section><footer></footer></main><div class="layer" role="dialog" aria-label="몽글포켓" aria-modal="true" aria-live="polite"></div></div>'
@@ -67,10 +379,12 @@ export function setup(ctx){
  dock.root.append(launcher)
  const makeId=()=>Array.from(win.crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('')
  function clearPending(){
+  if($('.settings'))$('.settings .close').disabled=false
   generation++;if(pending){clearTimeout(pending.timer);pending=null}
   busy=false;app.classList.remove('working')
  }
  function hide(){
+  sessionDraft=null;worldRows=[];available=[];draftResult=null;transfer=null;packDraft=null
   opened=false;clearPending();close();widget.setVisible(false)
   returnFocus?.focus?.();returnFocus=null
  }
@@ -91,44 +405,48 @@ export function setup(ctx){
   clearPending();close();opened=true;resize();widget.setVisible(true)
   const next=getChat()
   if(chat!==next){tab=filter=listIndex=recipe=spot=0;chosen='p010';seen=choice=''}
-  chat=next;state=null;bag={};coins=0
+  sessionDraft=null;chat=next;state=null;bag={};coins=0
   for(const key in wardrobe)delete wardrobe[key]
   for(const key in cache)delete cache[key]
   if(!chat)return notice('대화를 먼저 연 뒤 가방을 열어 주세요.')
   notice('가방을 불러오는 중이에요.')
   send()
  }
- function send(command=null,after=null){
+ function send(command=null,after=null,query=false){
   if(busy||!opened)return
   if(getChat()!==chat)return hide()
   const requestId=makeId(),epoch=++generation
   busy=true
   const timer=setTimeout(()=>{
    if(epoch!==generation)return
-   clearPending();notice('응답을 확인하지 못했어요. 다시 불러와 획득 기록을 먼저 확인하세요.')
-  },12000)
-  pending={timer,after,requestId,epoch}
+   clearPending();if(query)return report('응답 시간이 지났어요. 자동으로 다시 요청하지 않아요.')
+   notice('응답을 확인하지 못했어요. 다시 불러와 획득 기록을 먼저 확인하세요.')
+  },query?120000:20000)
+  pending={timer,after,requestId,epoch,query}
+  if(query)report('불러오는 중이에요…')
+  else if($('.settings')){report('저장하는 중이에요…');$('.settings .close').disabled=true}
   try{
-   ctx.sendToBackend({channel:'mongle-v1',requestId,type:command?'commit':'load',chatId:chat,
+   ctx.sendToBackend({channel:'mongle-v1',requestId,type:query?'query':command?'commit':'load',chatId:chat,
     command:command?{...command,id:requestId,rev:state.rev}:null})
   }catch{clearPending();notice('연결을 확인해 주세요.')}
  }
  const offReply=ctx.onBackendMessage(msg=>{
   if(!opened||!pending||msg?.channel!=='mongle-v1'||msg.requestId!==pending.requestId||msg.chatId!==chat)return
   if(getChat()!==chat)return hide()
-  const {timer,after,epoch}=pending
+  const {timer,after,epoch,query}=pending
   clearTimeout(timer);pending=null
-  if(!msg.ok){clearPending();notice(msg.error||'요청을 완료하지 못했어요.');return}
+  if(!msg.ok){clearPending();if(query||$('.settings'))return report(msg.error);notice(msg.error||'요청을 완료하지 못했어요.');return}
+  if(query){busy=false;report('');try{after(msg.answer)}catch(e){report(e.message)}return}
   const apply=()=>{
    if(generation!==epoch||!opened)return
    if(getChat()!==chat)return hide()
    busy=false;app.classList.remove('working')
    const before=bag
-   state=msg.state;bag=state.bag;coins=state.coins;theme=state.theme
+   shelf=msg.shelf||shelf;state=msg.state;syncCatalog();bag=state.bag;coins=state.coins;theme=state.theme
    motion=!(state.reduced??win.matchMedia('(prefers-reduced-motion: reduce)').matches)
    if(!state.lists[listIndex]){listIndex=0;choice=''}
    for(const id of ids){
-    if(!state.art[id]){delete cache[id];continue}
+    if(!state.art[id]){delete wardrobe[id];continue}
     const u=surface(),pixels=u.g.createImageData(32,32)
     pixels.data.set(state.art[id].match(/../g).map(x=>parseInt(x,16)))
     u.g.putImageData(pixels,0,0)
@@ -347,22 +665,7 @@ function prop(kind,t){
 
 // Pixel library v2. A kit defines its three silhouettes and five interchangeable details.
 swatches.push(['#90384a','#d55545','#ff935f','#ffe6a7'],['#486153','#73a353','#afdc5c','#edffac'],['#534153','#855249','#c08258','#ffdda1']);
-const hues=['pink','violet','mint','sky','gold','coral','lime','cocoa'];
-const hueNames=['분홍','보라','민트','하늘','금빛','산호','연두','코코아'];
-const kits=[
- ['potion','물약','round square flask','둥근 병|각진 병|플라스크','star heart moon leaf ribbon','별|하트|달|잎|리본',1],
- ['herb','약초','fern sprig clover','고사리|잎가지|클로버','bud berries dew bloom cotton','꽃봉오리|열매|이슬|꽃|솜털',2],
- ['gem','광석','crystal cluster geode','결정|군집|정동석','spark moon vine heart veins','광채|달|덩굴|하트|금맥',3],
- ['weapon','무기','sword staff axe','검|지팡이|도끼','ruby wing bow sun thorn','루비|날개|매듭|태양|가시',1],
- ['jewel','장신구','ring pendant tiara','반지|목걸이|왕관','diamond heart star pearl rose','다이아|하트|별|진주|장미',0],
- ['dessert','디저트','cake donut sundae','케이크|도넛|파르페','cherry cream wafer berry mint','체리|크림|웨이퍼|딸기|민트',5],
- ['plush','인형','bunny bear cat','토끼|곰|고양이','bow bloom crown sprout star','리본|꽃|왕관|새싹|별',0],
- ['fish','물고기','koi puffer angel','비단잉어|복어|열대어','stripes dots heart scale sparkle','줄무늬|물방울|하트|비늘|반짝이',3],
- ['book','책','tome diary scroll','마도서|일기장|두루마리','moon star key sprout seal','달|별|열쇠|새싹|봉인',1],
- ['bag','가방','purse pack basket','복주머니|배낭|바구니','bell ribbon blossom star heart','방울|리본|꽃|별|하트',7],
- ['flower','꽃','daisy tulip lily','데이지|튤립|나리','butterfly bee dew star bow','나비|꿀벌|이슬|별|리본',0],
- ['mushroom','버섯','cap tall twin','둥근 갓|고깔|쌍둥이','spots stars moss bloom crystal','점박이|별빛|이끼|꽃|수정',5]
-].map(([id,name,b,ko,m,detail,t])=>({id,name,b:b.split(' '),shapes:ko.split('|'),m:m.split(' '),details:detail.split('|'),t}));
+
 function appearance(f,b,t,m){
  const k=kits[f];return {family:k.id,body:k.b[b],color:hues[t],mark:k.m[m]}
 }
@@ -606,7 +909,7 @@ function mix(){
  const details=kit.details.map((n,i)=>selected('mark:'+i,pic(drawPart(f,z,t,i),41)+'<span>'+n+'</span>',!custom&&i===m,'mark')).join('');
  const options=row('모양',shapes)+row('색상',palette,'colors')+row('장식',details);
  const editBox='<div class="importBox"><b>AI 외형 JSON 또는 SVG</b><textarea spellcheck="false" aria-label="외형 소스"></textarea><small>SVG는 32×32 전체 또는 12×12 장식으로 읽어요. viewBox와 단색 #RRGGBB 채우기, rect·circle·직선 path만 지원해요.</small><div class="row">'+button('sample','장식 예시','mini')+button('read','미리보기','mini')+'</div><div role="status" id="message"></div></div>';
- const html='<div class="workhead"><h2>몽글 공방</h2>'+badge('픽셀 아이템')+'</div><div class="kinds">'+familyButtons+'</div><div class="workgrid"><div class="view">'+large+'<h3>'+label+'</h3><div class="outputs">'+['PNG','SVG','JSON'].map((n,i)=>button('download:'+i,n,'mini')).join('')+'</div></div><div class="controls">'+(io?editBox:options)+'<div class="row">'+button('shuffle','✦ 랜덤 조합','mini')+button('io',io?'부품으로 돌아가기':'JSON · SVG 입력','mini')+'</div></div></div><div class="row workbottom">'+button('undo','원래 그림으로','mini')+button('wear',target?'「'+target+'」에 적용':'완료','btn')+'</div>';
+ const html='<div class="workhead"><h2>몽글 공방</h2>'+(chosen?action('styleItem:'+chosen,'그래픽 팩 연결'):badge('픽셀 아이템'))+'</div><div class="kinds">'+familyButtons+'</div><div class="workgrid"><div class="view">'+large+'<h3>'+label+'</h3><div class="outputs">'+['PNG','SVG','JSON'].map((n,i)=>button('download:'+i,n,'mini')).join('')+'</div></div><div class="controls">'+(io?editBox:options)+'<div class="row">'+button('shuffle','✦ 랜덤 조합','mini')+button('io',io?'부품으로 돌아가기':'JSON · SVG 입력','mini')+'</div></div></div><div class="row workbottom">'+button('undo','원래 그림으로','mini')+button('wear',target?'「'+target+'」에 적용':'완료','btn')+'</div>';
  let pos=layer.scrollTop;modal(html,'workshop');layer.scrollTop=pos;
  if(io)$('.importBox textarea').value=custom&&custom.width===32?pixelSVG(icon):JSON.stringify({...appearance(f,z,t,m),...(custom?{overlay:pixelSVG(custom)}:{})},null,2);
 }
@@ -656,8 +959,8 @@ function render(){
  if(tab===0){
  let labels=['전체','재료','제작품','수집품'],keys=Object.keys(bag).filter(k=>bag[k]&&(!filter||items[k][1]===labels[filter]));
  if(!keys.includes(chosen))chosen=keys[0];
- left='<div class="row"><div class="chips">'+labels.map((a,i)=>button('filter:'+i,a,'chip '+(filter===i?'on':''))).join('')+'</div><small>'+Object.values(bag).filter(Boolean).length+' / 20</small></div>';
- left+='<div class="grid">'+Array.from({length:20},(_,i)=>keys[i]?button('item:'+keys[i],img(keys[i],64)+(seen===keys[i]?'<span class="new">NEW</span>':'')+'<span class="qty">'+bag[keys[i]]+'</span>','slot '+(chosen===keys[i]?'on':''),'aria-label="'+items[keys[i]][0]+' '+bag[keys[i]]+'개"'):'<div class="slot empty"></div>').join('')+'</div>';
+ left='<div class="row"><div class="chips">'+labels.map((a,i)=>button('filter:'+i,a,'chip '+(filter===i?'on':''))).join('')+'</div><small>'+Object.values(bag).filter(Boolean).length+'종</small></div>';
+ left+='<div class="grid">'+Array.from({length:Math.max(keys.length,20)},(_,i)=>keys[i]?button('item:'+keys[i],img(keys[i],64)+(seen===keys[i]?'<span class="new">NEW</span>':'')+'<span class="qty">'+bag[keys[i]]+'</span>','slot '+(chosen===keys[i]?'on':''),'aria-label="'+items[keys[i]][0]+' '+bag[keys[i]]+'개"'):'<div class="slot empty"></div>').join('')+'</div>';
  if(chosen){let [name,type,desc]=items[chosen];
  right=stage(chosen)+'<div class="row">'+badge(type)+'<small>보유 '+bag[chosen]+'개</small></div><h2>'+name+'</h2><p class="description">'+desc+'</p>';
  let n=recipes.findIndex(a=>a[1][chosen]);
@@ -667,25 +970,467 @@ function render(){
  let head=[null,p.draw,p.place,p.station][tab],tag=[null,drawTitle(),'직접 선택','확정 제작'][tab];
  left='<div class="row"><h2>'+head+'</h2>'+badge(tag)+'</div><div class="scene"><canvas></canvas>';
  if(tab!==2)left+='<div class="object"><img alt="" src="'+prop(tab===1?'draw':'craft',theme).toDataURL()+'"></div>';
- else left+=nodes.map(([k,n],i)=>button('spot:'+i,img(k,45),'node '+(spot===i?'on':''),'aria-label="'+n+'" style="left:'+([10,64,39,23,73][i])+'%;top:'+([48,59,35,67,19][i])+'%"')).join('');
+ else left+=nodes.slice(0,5).map(([k,n],i)=>button('spot:'+i,img(k,45),'node '+(spot===i?'on':''),'aria-label="'+n+'" style="left:'+([10,64,39,23,73][i])+'%;top:'+([48,59,35,67,19][i])+'%"')).join('');
  left+='</div><div class="caption">'+[null,'후보를 살펴보고 한 번 뽑아 보세요.','풍경 속에서 채집할 장소를 골라 보세요.','원하는 제작법을 고르고 재료를 확인하세요.'][tab]+'</div>';
  if(tab===1){
  right=drawPanel()
  }else if(tab===2){
  let [k,n,q]=nodes[spot];
- right='<div class="row"><h3>'+n+'</h3><small>무료 · +2 코인</small></div>'+stage(k,94)+'<h2>'+items[k][0]+' × '+q+'</h2><small>현재 보유 '+(bag[k]||0)+'개</small>'+button('run','채집하기','btn')
+ right=(nodes.length>5?'<select aria-label="채집 장소" id="location">'+nodes.map((r,i)=>'<option value="'+i+'" '+(i===spot?'selected':'')+'>'+r[1]+'</option>').join('')+'</select>':'')+'<div class="row"><h3>'+n+'</h3><small>무료 · +2 코인</small></div>'+stage(k,94)+'<h2>'+rewardText(nodes[spot][3]||{[k]:q})+'</h2><small>현재 보유 '+(bag[k]||0)+'개</small>'+button('run','채집하기','btn')
  }else{
  let [k,needs]=recipes[recipe],ok=Object.keys(needs).every(a=>bag[a]>=needs[a]);
- right='<div class="row"><h3>제작법</h3><small>완성품 1개</small></div><div class="list">'+recipes.map(([a],i)=>pick('recipe:'+i,a,items[a][0],i===recipe?'✓':'',i===recipe)).join('')+'</div><div class="row">'+Object.entries(needs).map(([a,q])=>'<div>'+img(a,29)+items[a][0]+' '+(bag[a]||0)+'/'+q+'</div>').join('')+'</div><small>표시한 재료가 소모돼요.</small>'+button(ok?'run':'refill',ok?'제작 시작':'부족한 재료 채집하기','btn')
+ right='<div class="row"><h3>제작법</h3><small>완성품 '+(recipes[recipe][2]||1)+'개</small></div><div class="list">'+recipes.map(([a,,qty,name],i)=>pick('recipe:'+i,a,(name&&name!==items[a][0]?name+' → ':'')+items[a][0],i===recipe?'✓':'',i===recipe)).join('')+'</div><div class="row needs">'+Object.entries(needs).map(([a,q])=>'<div>'+img(a,29)+items[a][0]+' '+(bag[a]||0)+'/'+q+'</div>').join('')+'</div><small>표시한 재료가 소모돼요.</small>'+button(ok?'run':'refill',ok?'제작 시작':'부족한 재료 채집하기','btn')
  }}
  app.innerHTML='<header><div class="group logo">'+img('bag',56)+'<div><h1>몽글포켓</h1><div class="sub">MONGLE POCKET</div></div></div><div class="tools"><div class="stat">'+img('coin',30)+coins+'</div>'+button('motion',motion?'✦':'Ⅱ','ico','title="동작 줄이기" aria-label="동작 줄이기" aria-pressed="'+!motion+'"')+button('history','☷','ico','aria-label="획득 기록"')+button('exit','×','ico','aria-label="닫기"')+'</div></header><nav>'+tabs.map((a,i)=>button('tab:'+i,img(tabicons[i],35)+a,i===tab?'on':'','aria-pressed="'+(tab===i)+'"')).join('')+'</nav><div class="content"><div class="left">'+left+'</div><div class="right '+(!tab?'detail':'')+'">'+right+'</div></div>';
  if(tab){let board=$('.scene canvas'),v=scenery(theme,true);board.width=v.width;board.height=v.height;board.getContext('2d').drawImage(v,0,0)}
- foot.innerHTML=''+button('help','? 도움말')+'<div class="group">'+themes.map((t,i)=>button('theme:'+i,t.name,theme===i?'on':'','aria-pressed="'+(theme===i)+'"')).join('')+'</div>'+button('mix','✎ 몽글 공방','','aria-label="몽글 공방"')
+ foot.innerHTML=button('settings','⚙ 설정 · 프리셋')+'<div class="group">'+themes.map((t,i)=>button('theme:'+i,t.name,theme===i?'on':'','aria-pressed="'+(theme===i)+'"')).join('')+'</div>'+button('mix','✎ 몽글 공방','','aria-label="몽글 공방"')
 }
 function modal(html,cls=''){
  let isOpen=!!layer.innerHTML;layer.innerHTML='<div class="dialog panel '+cls+'">'+button('close','×','close','aria-label="닫기"')+html+'</div>';root.querySelector('main').inert=true;if(!isOpen)layer.querySelector('button').focus()
 }
 function close(){layer.innerHTML='';$('main').inert=false}
+
+let sessionDraft=null
+const esc=v=>escapeText(v??'').replaceAll("'","&#39;")
+const all=selector=>Array.from(root.querySelectorAll(selector))
+const action=(key,text,cls='mini')=>'<button type="button" class="'+cls+'" data-do="'+key+'">'+text+'</button>'
+const input=(id,value='',max=40)=>'<input type="text" maxlength="'+max+'" id="'+id+'" value="'+esc(value)+'">'
+const option=(v,label,on=false)=>'<option value="'+esc(v)+'" '+(on?'selected':'')+'>'+esc(label)+'</option>'
+const field=(label,body)=>'<label class="field"><span>'+label+'</span>'+body+'</label>'
+const row=(...parts)=>'<div class="line">'+parts.join('')+'</div>'
+const tick=(id,text,on=false)=>'<label class="tick"><input type="checkbox" data-pick="'+id+'" '+(on?'checked':'')+'>'+text+'</label>'
+const byId=id=>$('#'+id).value.trim()
+const query=(cmd,callback)=>send({...cmd,libraryRev:shelf.rev},callback,true)
+function report(text){const el=$('#status');if(el)el.textContent=text}
+function sheet(name,body,back='home'){
+ modal('<div class="sheetHead">'+(back?action(back,'‹ 뒤로'):'')+'<h2>'+name+'</h2></div><div class="sheetBody">'+body+'</div><div id="status" role="status"></div>','settings')
+ $('.settings').scrollTop=0
+}
+function settingsHome(){
+ worldRows=[];draftResult=null;sessionDraft=null
+ const section=(k,icon,name,detail)=>action(k,img(icon,46)+'<span><b>'+name+'</b><small>'+detail+'</small></span>›','tile')
+ sheet('주머니 설정','<div class="tiles">'+
+ section('guides','book','세계관 · 지침','한 줄 설정과 서브 AI 초안')+
+ section('create','herb','콘텐츠 만들기','아이템 · 채집 · 제작법 · 뽑기')+
+ section('export','bag','프리셋 내보내기','필요한 재료를 자동으로 포함')+
+ section('presets','key','프리셋 보관함','파일 불러오기 · '+shelf.presets.length+'개 보관')+
+ section('packs','flower','그래픽 팩','부품 등록 · 가져오기 · 사용 설정')+
+ section('suggest','star','목록 초안 만들기','저장된 지침으로 서브 AI 1회')+'</div>'+
+ row(button('help','? 도움말','mini'),button('mix','몽글 공방','mini'))+'<small>설정과 적용은 이 대화에만, 보관함은 내 계정에 저장돼요.</small>','')
+}
+function readGuides(){
+ const guides={}
+ for(const k in guideNames)guides[k]=byId('g-'+k)
+ guides.currency={guide:guides.currency,name:byId('currencyName'),unit:byId('unit'),reference:byId('reference')}
+ const origins={...sessionDraft.origins}
+ for(const k in guides)if(JSON.stringify(sessionDraft.guides[k])!==JSON.stringify(guides[k]))origins[k]='직접 작성'
+ sessionDraft={guides:guidesOf(guides),origins,profile:sessionDraft.profile}
+}
+function guideEditor(reset=false){
+ if(reset)sessionDraft=structuredClone({guides:state.guides,origins:state.origins,profile:state.profile})
+ const d=sessionDraft.guides
+ sheet('세계관 · 지침',row(action('books','연결된 세계관으로 설정'),action('defaults','기본값으로 채우기'))+
+ field('세계관 한 줄 · 선택',input('g-note',d.note,240))+
+ Object.entries(guideNames).filter(([k])=>k!=='note').map(([k,n])=>'<section>'+row('<b>'+n+'</b>','<small>'+esc(sessionDraft.origins[k]||'기본값')+'</small>',action('reset:'+k,'초기화'))+
+ '<textarea aria-label="'+n+'" id="g-'+k+'" maxlength="600">'+esc(k==='currency'?d[k].guide:d[k])+'</textarea>'+
+ (k==='currency'?row(field('화폐명',input('currencyName',d.currency.name)),field('단위',input('unit',d.currency.unit,24)))+field('가격 예시 · 참고용',input('reference',d.currency.reference,180)):'')+'</section>').join('')+
+ '<small>재화 지침을 바꿔도 코인과 비용은 그대로예요. 적용 전에는 저장되지 않아요.</small>'+action('saveGuides','이 대화에 적용','btn'))
+}
+function profileBox(profiles){
+ return field('서브 연결 · 직접 선택','<select id="profile">'+option('','연결 선택')+profiles.map((p,i)=>option(i,p.name+' · '+p.provider+' / '+p.model,p.id===state.profile)).join('')+'</select>')+
+ '<small>선택한 연결로만 요청합니다. 호출 비용이 발생할 수 있어요.</small>'
+}
+function selectedProfile(){
+ const v=byId('profile'),p=v!==''&&available[+v]
+ check(p,'단일 모델 서브 연결을 선택해 주세요.')
+ return {profile:p.id,model:p.model,provider:p.provider}
+}
+let available=[],worldRows=[]
+function loadBooks(){
+ readGuides()
+ query({kind:'books'},result=>{
+  worldRows=result.entries
+  if(!worldRows.length)return report(result.warnings.join(' ')||'읽을 수 있는 연결 항목이 없어요. 직접 작성할 수 있어요.')
+  query({kind:'profiles'},profiles=>{
+   available=profiles
+   sheet('전송할 항목 선택',profileBox(profiles)+
+    '<small>채팅과 캐릭터의 연결 자료만 표시해요. 전역 자료는 가져오지 않아요. 비활성·빈 항목·한도 초과 '+result.skipped+'개 제외. '+esc(result.warnings.join(' '))+'</small>'+
+    (sessionDraft.guides.note?'<p>함께 보낼 한 줄 · '+esc(sessionDraft.guides.note)+'</p>':'')+
+    worldRows.map((v,i)=>'<section>'+tick('src'+i,esc(v.ref+' · '+v.source+' / '+v.book+' · '+v.label)+(v.conditional?' (조건부)':''),v.recommended)+
+    '<textarea id="source'+i+'" aria-label="발췌 '+v.ref+'">'+esc(v.text)+'</textarea></section>').join('')+
+    '<small id="count"></small>'+action('makeWorld','지침 만들기 · 서브 AI 1회','btn'),'draft')
+   $('.sheetBody').oninput=countWorld
+   countWorld()
+  })
+ })
+}
+function excerpts(){
+ return worldRows.flatMap(({ref},i)=>$('[data-pick="src'+i+'"]').checked?[{ref,text:byId('source'+i)}]:[])
+}
+function countWorld(){
+ const data=excerpts()
+ $('#count').textContent='전송 '+data.length+'개 · 제외 '+(worldRows.length-data.length)+'개 · '+data.reduce((n,v)=>n+v.text.length,0)+' / 12,000자'
+}
+let draftResult
+function makeWorld(){
+ const cmd={kind:'world',excerpts:excerpts(),note:sessionDraft.guides.note,...selectedProfile()}
+ query(cmd,data=>{
+  worldRows=[]
+  draftResult=data
+  sessionDraft.profile=cmd.profile
+  sheet('초안 비교','<small>'+data.warnings.map(esc).join('<br>')+'</small>'+
+    Object.entries(data.changes).map(([k,v])=>'<section>'+tick(k,guideNames[k]+' · '+esc(data.sources[k].join(', ')),!sessionDraft.origins[k]||sessionDraft.origins[k]==='기본값')+
+    '<p>현재 · '+guideText(sessionDraft.guides[k])+'</p><p>초안 · '+guideText(v)+'</p></section>').join('')+
+    action('useDraft','선택한 칸을 편집기에 넣기','btn'),'draft')
+ })
+}
+function guideText(v){return esc(typeof v==='object'?Object.values(v).filter(Boolean).join(' · '):v)}
+function startSuggest(){
+ query({kind:'profiles'},profiles=>{
+  available=profiles
+  const options=artOptions(state,shelf.packs,true).slice(0,12)
+  sheet('목록 초안',profileBox(profiles)+field('종류','<select id="activity">'+groups.map(g=>option(g,groupNames[g])).join('')+'</select>')+
+  field('요청 내용',input('topic','',200))+'<section id="context"></section>'+
+  '<small>전송할 부품 별칭 · '+(options.map(({part,look},i)=>esc('A'+(i+1)+' '+look.fallback.family+' '+part.tags.join(' '))).join(' / ')||'없음')+'</small>'+
+  '<small>세계서 원문과 가방은 보내지 않아요. 결과는 검토 후 직접 적용하세요.</small>'+action('makeList','목록 만들기 · 서브 AI 1회','btn'))
+  const preview=()=>{const group=byId('activity')
+   $('#context').innerHTML='<b>함께 보낼 지침</b>'+[...new Set(['world','note','items',group==='draws'?'drawReward':group==='gathering'?'gather':group==='recipes'?'craft':'items',...(group==='draws'?['currency']:[])])].map(k=>'<p>'+guideText(state.guides[k])+'</p>').join('')
+  }
+  $('#activity').onchange=preview;preview()
+ })
+}
+function saved(text){
+ close();render();settingsHome();report(text)
+}
+const commands={
+ home:settingsHome,guides:()=>guideEditor(true),draft:()=>guideEditor(),books:loadBooks,makeWorld,suggest:startSuggest,
+ reset:k=>{
+   const d=guideDefaults[k]
+   $('#g-'+k).value=d.guide||d
+   if(k==='currency')for(const id of ['currencyName','unit','reference'])$('#'+id).value=''
+   sessionDraft.guides[k]=structuredClone(d);sessionDraft.origins[k]='기본값'
+ },
+ defaults:()=>{for(const k of Object.keys(guideDefaults))commands.reset(k)},
+ useDraft:()=>{
+   for(const [k,v] of Object.entries(draftResult.changes))if($('[data-pick="'+k+'"]').checked){
+     sessionDraft.guides[k]=v;sessionDraft.origins[k]='세계서'
+   }
+   guideEditor()
+ },
+ saveGuides:()=>{readGuides();send({kind:'guides',changes:sessionDraft.guides,origins:sessionDraft.origins,profile:sessionDraft.profile},()=>saved('지침을 저장했어요.'))},
+ makeList:()=>query({kind:'suggest',group:byId('activity'),topic:byId('topic'),...selectedProfile()},file=>previewFile(file,'import'))
+}
+root.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-do]')
+ if(!b||busy||!state||getChat()!==chat)return
+ const [key,arg]=b.dataset.do.split(':')
+ try{await commands[key](arg)}catch(error){report(error.message)}
+})
+function syncCatalog(){
+ items={...stock}
+ for(const v of state.extra.items){
+  const dup=Object.values(items).some(a=>a[0]===v.name)
+  items[v.id]=[v.name+(dup?' · '+v.id:''),v.kind==='material'?'재료':v.kind==='product'?'제작품':'수집품',esc(v.description)]
+ }
+ ids=[...stockIds,...state.extra.items.map(v=>v.id)]
+ nodes=[...sites,...state.extra.gathering.map(v=>[v.guaranteed[0].item,v.name,v.guaranteed[0].qty,Object.fromEntries(v.guaranteed.map(r=>[r.item,r.qty]))])]
+ recipes=[...stockRecipes,...state.extra.recipes.map(r=>[r.product.item,Object.fromEntries(r.ingredients.map(v=>[v.item,v.qty])),r.product.qty,r.name])]
+ for(const key of ids)delete cache[key]
+ for(const v of definitions(state))if(!state.art[v.id]&&(v.appearance||!Object.hasOwn(stock,v.id)))cache[v.id]=itemPicture(v).toDataURL()
+}
+
+let transfer
+function saveJSON(file,filename){
+ const a=document.createElement('a')
+ a.download=filename
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:'application/json'}))
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+function picker(graphic=false){
+ return field(graphic?'그래픽 팩 · .mongle-art.json':'콘텐츠 · .mongle.json','<input id="file" type="file" accept=".json,application/json">')+action(graphic?'importPack':'importFile','파일 검사 · 미리보기')
+}
+async function readJSON(){
+ const f=$('#file').files[0]
+ check(f&&f.size<=1048576,'1 MB 이하 JSON 파일을 선택하세요.')
+ try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()))}
+ catch{throw Error('UTF-8 JSON 파일을 확인하세요.')}
+}
+function shelfPage(){
+ sheet('프리셋 보관함',picker()+'<small>보관한 항목은 다른 대화에서도 선택할 수 있어요.</small>'+
+ shelf.presets.map((p,i)=>row('<b>'+esc(p.name)+' · v'+p.revision+'</b>',action('openFile:'+i,'검토 · 적용'),action('dlFile:'+i,'저장'),action('removeFile:'+i,'삭제'))).join('')+action('export','현재 대화에서 내보내기'))
+}
+function selectedFile(){
+ const {file}=transfer,picks={}
+ for(const group of ['guides',...groups])picks[group]=all('input[data-pick^="'+group+'."]:checked').map(el=>el.dataset.pick.split('.')[1])
+ return subset({...file,name:byId('fname'),revision:+byId('revision')},picks)
+}
+function detail(file,g,v){
+ const name=k=>file.items.find(a=>a.id===k)?.name
+ const qty=r=>esc(name(r.item))+' × '+r.qty
+ if(g==='items')return esc(v.description)+(v.appearance?.packId?' · '+esc(packKey(v.appearance)):'')
+ if(g==='recipes')return v.ingredients.map(qty).join(' + ')+' → '+qty(v.product)
+ if(g==='gathering')return v.guaranteed.map(qty).join(' · ')
+ const total=v.pool.reduce((n,r)=>n+r.weight,0)
+ return (v.cost?v.cost.amount+' '+esc(v.cost.currency):'무료')+' / '+(v.bonus?'확정 '+qty(v.bonus)+' + ':'')+
+ v.pool.map(r=>qty(r)+(v.kind==='choice'?' 선택':' ('+ +(100*r.weight/total).toFixed(2)+'%)')).join(' · ')
+}
+function previewFile(input,mode){
+ const file=normalizePreset(input),out=mode==='export'
+ transfer={file,mode}
+ const html=row(field('이름',inputBox(file.name)),field('버전','<input id="revision" type="number" min="1" max="99999" value="'+file.revision+'">'))+
+ row(action('select:all','전체'),action('select:guides','지침만'),action('select:content','콘텐츠만'),action('select:none','해제'))+
+ '<small>필요한 아이템은 자동 포함돼요. 가방 수량·코인 잔액·수령 기록·연결 정보는 제외됩니다.</small>'+
+ (Object.keys(file.guides).length?'<details open><summary>지침 · '+Object.keys(file.guides).length+'</summary>'+
+ Object.entries(file.guides).map(([k,v])=>'<section>'+tick('guides.'+k,guideNames[k],out&&k!=='note')+
+ (out?'':'<small>현재 · '+guideText(state.guides[k])+'</small>')+'<p>'+guideText(v)+'</p></section>').join('')+'</details>':'')+
+ groups.map(g=>file[g].length?'<details '+(file[g].length<8?'open':'')+'><summary>'+groupNames[g]+' · '+file[g].length+'</summary>'+
+ file[g].map(v=>'<section>'+tick(g+'.'+v.id,(g==='items'?pic(itemPicture(v),30):'')+esc(v.name)+' <small>'+esc(v.id)+'</small>',true)+
+ '<small>'+detail(file,g,v)+'</small></section>').join('')+'</details>':'').join('')+
+ '<div id="summary"></div>'+row(action('storeFile','보관함에 저장'),action('downloadFile','파일로 저장'))+
+ (out?'':action('applyFile','선택한 내용만 이 대화에 적용','btn'))
+ sheet(out?'프리셋 내보내기':'프리셋 검토',html,out?'home':'presets')
+ $('.sheetBody').oninput=transferSummary
+ transferSummary()
+}
+function inputBox(value){return input('fname',value)}
+function transferSummary(){
+ const el=$('#summary')
+ try{
+  const f=selectedFile()
+  const info=mergeFile(structuredClone(state),f,sites,stockRecipes)
+  const deps=f.items.filter(v=>!$('[data-pick="items.'+v.id+'"]').checked)
+  const packs=[...new Set(f.items.filter(v=>v.appearance?.packId).map(v=>packKey(v.appearance)))]
+  el.innerHTML='<b>지침 '+Object.keys(f.guides).length+' · '+groups.map(g=>groupNames[g]+' '+f[g].length).join(' · ')+'</b>'+
+  (deps.length?'<p>자동 포함 · '+deps.map(v=>esc(v.name)).join(', ')+'</p>':'')+
+  (transfer.mode!=='export'?'<p>신규 '+info.added+' · 재사용 '+info.reused+' · 코인 연결 필요 '+info.locked+'</p>'+
+  (info.collisions.length?'<p>동명 항목 별도 추가 · '+info.collisions.map(esc).join(', ')+'</p>':''):'')+
+  packs.map(k=>{const i=shelf.packs.findIndex(v=>packKey(v)===k)
+   return '<p>필요한 팩 · '+esc(k)+' '+(i<0?'미보관 · 기본 외형 사용':action('dlPack:'+i,'팩 따로 저장'))+'</p>'}).join('')+
+  (shelf.presets.some(p=>JSON.stringify(p)===JSON.stringify(f))?'<small>이미 보관한 구성입니다.</small>':'')+
+  '<details><summary>파일 내용 확인</summary><pre>'+esc(JSON.stringify(f,null,2))+'</pre></details>'
+ }catch(e){el.textContent=e.message}
+}
+function shelfChange(cmd,cb){
+ query({kind:'shelf',...cmd},answer=>{shelf=answer;cb()})
+}
+function removeEntry(group,i){
+ const name=shelf[group][i].name
+ sheet('보관함에서 삭제','<p>'+esc(name)+'</p><p>대화에 적용한 목록과 이미 저장된 아이템 그림은 유지됩니다. 삭제한 팩은 다시 불러와야 새로 조합할 수 있어요.</p>'+
+ action(group==='packs'?'dropPack:'+i:'dropFile:'+i,'삭제 확인','btn'),group)
+}
+function creator(){
+ sheet('콘텐츠 만들기',row(...groups.map(g=>action('new:'+g,groupNames[g])))+
+ '<small>아이템을 먼저 등록하면 채집과 제작법, 뽑기에 사용할 수 있어요. 등록만으로 아이템이 지급되지는 않아요.</small>'+
+ '<div class="catalog">'+definitions(state).map(v=>row(img(v.id,32),esc(items[v.id][0]),action('styleItem:'+v.id,'외형 연결'))).join('')+'</div>')
+}
+function itemSelect(id){return '<select id="'+id+'">'+ids.map(k=>option(k,items[k][0])).join('')+'</select>'}
+function newContent(g){
+ if(g==='draws'){tab=1;render();return editList(true)}
+ const icon=field('내장 그림','<select id="baseIcon">'+stockIds.map(k=>option(k,stock[k][0])).join('')+'</select>')
+ const qty='<input id="resultQty" type="number" min="1" max="999" value="1">'
+ const html=g==='items'?field('분류','<select id="itemKind">'+option('material','재료')+option('product','제작품')+option('collectible','수집품')+'</select>')+icon+field('설명',input('idesc','',280)):
+ (g==='recipes'?row(field('완성품',itemSelect('product')),field('수량',qty)):'')+
+ '<b>'+(g==='recipes'?'소모 재료':'획득 아이템')+' · 최대 8종</b><div class="amounts">'+ids.map(k=>field(img(k,24)+esc(items[k][0]),'<input type="number" min="0" max="999" value="0" data-qty="'+k+'">')).join('')+'</div>'
+ sheet(groupNames[g]+' 등록',field('이름',input('cname'))+html+action('add:'+g,'이 대화에 등록','btn'),'create')
+}
+function addContent(g){
+ const name=title(byId('cname'))
+ const file={format:'mongle-pocket',schemaVersion:1,revision:1,name}
+ if(g==='items')file.items=[{id:'new',name,kind:byId('itemKind'),description:byId('idesc'),icon:byId('baseIcon')}]
+ else{
+  const rows=all('[data-qty]').filter(el=>el.valueAsNumber!==0).map(el=>({item:el.dataset.qty,qty:el.valueAsNumber}))
+  file[g]=[g==='recipes'?{id:'new',name,ingredients:rows,product:{item:byId('product'),qty:+byId('resultQty')}}:{id:'new',name,guaranteed:rows}]
+  const needed=references(g,file[g][0]).map(v=>v.item)
+  file.items=definitions(state).filter(v=>needed.includes(v.id))
+ }
+ const f=normalizePreset(file)
+ send({kind:'apply',file:f},()=>{close();render();creator();report('등록을 마쳤어요. 동일한 정의는 재사용했어요.')})
+}
+Object.assign(commands,{
+ presets:shelfPage,export:()=>previewFile(toFile(state,sites,stockRecipes),'export'),
+ importFile:async()=>{const epoch=generation,file=await readJSON();if(epoch===generation&&$('#file'))previewFile(file,'import')},
+ openFile:i=>previewFile(shelf.presets[i],'import'),
+ dlFile:i=>saveJSON(shelf.presets[i],'preset.mongle.json'),
+ downloadFile:()=>saveJSON(selectedFile(),'preset.mongle.json'),
+ storeFile:()=>shelfChange({file:selectedFile()},()=>{shelfPage();report('보관했어요. 같은 구성은 한 번만 저장돼요.')}),
+ applyFile:()=>{
+  const file=selectedFile(),preview=structuredClone(state),pictures={}
+  mergeFile(preview,file,sites,stockRecipes)
+  for(const item of preview.extra.items.slice(state.extra.items.length)){
+    if(item.appearance?.packId)pictures[item.id]=pixelsOf(itemPicture(item))
+  }
+  send({kind:'apply',file,pictures,libraryRev:shelf.rev},()=>saved('선택한 내용이 적용됐어요.'))
+ },
+ removeFile:i=>removeEntry('presets',i),
+ dropFile:i=>shelfChange({remove:'presets',index:+i},shelfPage),
+ select:mode=>{
+   for(const el of all('[data-pick]')){
+     const isGuide=el.dataset.pick.startsWith('guides.')
+     el.checked=(mode==='all'&&el.dataset.pick!=='guides.note')||(mode==='content'&&!isGuide)||(mode==='guides'&&isGuide&&el.dataset.pick!=='guides.note')
+   }
+   transferSummary()
+ },
+ create:creator,new:newContent,add:addContent
+})
+
+function fromHex(source,size){
+ const {c,g}=surface(size),data=g.createImageData(size,size)
+ data.data.set(source.match(/../g).map(x=>parseInt(x,16)))
+ g.putImageData(data,0,0)
+ return c
+}
+function pixelsOf(c){
+ const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+ for(let i=3;i<data.length;i+=4){
+  if(data[i]<128)data.fill(0,i-3,i+1)
+  else data[i]=255
+ }
+ return Array.from(data,x=>x.toString(16).padStart(2,'0')).join('')
+}
+function partImage(p){return fromHex(p.art.source,p.slot==='mark'?12:32)}
+function itemPicture(v){
+ const a=v.appearance
+ if(!a)return sprite(v.icon||'star')
+ const args=indices(a.fallback||a),match=a.packId&&resolvePart(state,shelf.packs,a)
+ if(!match)return drawPart(...args)
+ if(match.part.slot!=='mark')return partImage(match.part)
+ const c=match.body?partImage(match.body):drawPart(...args,'base')
+ c.getContext('2d').drawImage(partImage(match.part),match.target.x,match.target.y)
+ return c
+}
+async function readPixels(art,size){
+ fields(art,['type','source'])
+ let c
+ if(art.type==='svg')c=safeVector(short(art.source,24576))
+ else if(art.type==='png'){
+  const bytes=Uint8Array.from(atob(short(art.source,90000)),c=>c.charCodeAt(0))
+  const d=new DataView(bytes.buffer)
+  check(bytes.length>=33&&d.getUint32(0)===0x89504e47&&d.getUint32(4)===0x0d0a1a0a&&d.getUint32(12)===0x49484452&&d.getUint32(16)===size&&d.getUint32(20)===size,'PNG 크기나 파일 헤더 오류 · '+size+'×'+size)
+  const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}))
+  check(bitmap.width===size&&bitmap.height===size,'PNG 크기를 확인하세요.')
+  const tmp=surface(size)
+  tmp.g.drawImage(bitmap,0,0);bitmap.close();c=tmp.c
+ }else{check(art.type==='rgba','PNG 또는 제한된 SVG를 선택하세요.');return art}
+ check(c.width===size,'도안 크기를 확인하세요 · '+size+'×'+size)
+ return {type:'rgba',source:pixelsOf(c)}
+}
+async function parsePack(raw){
+ check(raw.format==='mongle-art'&&raw.schemaVersion===1,'그래픽 팩 파일을 선택하세요.')
+ for(const p of unique(raw.parts,32))p.art=await readPixels(p.art,p.slot==='mark'?12:32)
+ return normalizePack(raw)
+}
+function exportPack(pack){
+ const file=structuredClone(pack)
+ for(const part of file.parts)part.art={type:'png',source:partImage(part).toDataURL().split(',')[1]}
+ saveJSON(file,file.packId+'-v'+file.revision+'.mongle-art.json')
+}
+let packDraft,styleTarget,styleOptions
+function packList(){
+ for(const [k,g] of Object.entries(state.packs))if(shelf.installations[k]!==g.installation)delete state.packs[k]
+ sheet('그래픽 팩',row(action('newPack','＋ 새 팩 만들기'),action('relink','외형 다시 연결'))+
+ picker(true)+'<small>보관 후 이 대화에서 쓸 부품과 AI에 허용할 부품을 따로 선택하세요.</small>'+
+ shelf.packs.map((p,i)=>'<section>'+row(pic(partImage(p.parts[0]),40),'<b>'+esc(p.name)+' · v'+p.revision+'</b>',state.packs[packKey(p)]?'사용 중':'보관 중')+
+ row(action('manage:'+i,'사용 설정'),action('editPack:'+i,'새 버전 만들기'),action('dlPack:'+i,'저장'),action('removePack:'+i,'삭제'))+'</section>').join(''))
+}
+function packForm(){
+ const p=packDraft
+ sheet('그래픽 팩 만들기',row(field('팩 ID',input('packId',p.packId,48)),field('이름',input('pname',p.name)),field('버전',input('pr',p.revision,5)))+
+ row(field('제작자',input('author',p.author,60)),field('사용 조건',input('license',p.license,200)))+
+ p.parts.map((v,i)=>row(pic(partImage(v),36),esc(v.name),esc(v.slot),action('discardPart:'+i,'제외'))).join('')+
+ '<section><b>부품 추가</b>'+row(field('부품 ID',input('pid','part'+(p.parts.length+1),48)),field('이름',input('partName','새 부품')),field('종류','<select id="slot">'+option('icon','완성 아이콘')+option('body','몸체')+option('mark','장식')+'</select>'))+
+ row(field('품목','<select id="family">'+kits.map(k=>option(k.id,k.name)).join('')+'</select>'),field('태그 · 쉼표로 구분',input('tags','',160)))+
+ '<div id="targets"></div>'+field('PNG 또는 SVG · 몸체·아이콘 32×32 / 장식 12×12','<input type="file" id="drawing" accept=".svg,.png">')+
+ '<small>파일을 선택하지 않으면 내장 예시 그림을 사용해요.</small>'+action('addPart','부품 추가 · 미리보기')+'</section>'+
+ action('reviewPack','팩 검토','btn'),'packs')
+ $('#slot').onchange=$('#family').onchange=targets
+ targets()
+}
+function targets(){
+ const slot=byId('slot')
+ $('#targets').innerHTML=(slot==='mark'?'<small>연결할 몸체를 고르세요. 여러 품목을 선택할 수 있어요.</small><div class="targets">'+
+ kits.map(k=>k.b.map((b,i)=>tick(k.id+'.'+b,k.name+' · '+k.shapes[i],byId('family')===k.id&&!i)).join('')).join('')+
+ packDraft.parts.filter(v=>v.slot==='body').map(v=>tick(v.family+'.local:'+v.id,esc(v.name))).join('')+'</div>':'')+
+ (slot!=='icon'?row(field('가로 위치 0~20',input('x','10',2)),field('세로 위치 0~20',input('y','10',2))):'')
+}
+function packMeta(){
+ Object.assign(packDraft,{packId:byId('packId'),name:byId('pname'),author:byId('author'),license:byId('license'),revision:+byId('pr')})
+}
+async function addPart(){
+ packMeta()
+ const slot=byId('slot'),family=byId('family'),size=slot==='mark'?12:32
+ const part={slot,id:byId('pid'),name:byId('partName'),tags:byId('tags').split(',').map(v=>v.trim()).filter(Boolean)}
+ const point=()=>({x:+byId('x'),y:+byId('y')})
+ if(slot==='mark')part.targets=all('[data-pick]:checked').map(el=>{
+  const [family,body]=el.dataset.pick.split('.')
+  return {family,body,...(body.startsWith('local:')?packDraft.parts.find(p=>'local:'+p.id===body).anchor:point())}
+ })
+ else part.family=family
+ if(slot==='body')part.anchor=point()
+ const file=$('#drawing').files[0],draft=packDraft,epoch=generation
+ if(file){
+  check(file.size<=64000,'부품 한 개는 64 KB 이하여야 해요.')
+  const raw=/\.svg$/i.test(file.name)?{type:'svg',source:await file.text()}:{type:'png',source:btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())))}
+  part.art=await readPixels(raw,size)
+ }else{
+  const canvas=slot==='mark'?safeVector(sampleSVG):drawPart(kits.findIndex(k=>k.id===family),0,1,0,slot==='body'?'base':'all')
+  part.art={type:'rgba',source:pixelsOf(canvas)}
+ }
+ if(epoch!==generation||draft!==packDraft||!$('#drawing'))return
+ packDraft=normalizePack({...draft,parts:[...draft.parts,part]})
+ packForm()
+}
+function inspectPack(pack,index=-1){
+ packDraft=pack
+ const key=packKey(pack),saved=index>=0,match=shelf.packs.find(v=>packKey(v)===key)
+ const conflict=match&&JSON.stringify(pack)!==JSON.stringify(match)
+ sheet(esc(pack.name)+' · v'+pack.revision,'<small>'+[key,pack.author,pack.license].filter(Boolean).map(esc).join(' · ')+'</small>'+
+ (saved?'<small>AI 허용 시 별칭과 품목, 태그만 보냅니다. 변경 시 같은 팩의 다른 버전은 이 대화에서 꺼집니다.</small>':'')+
+ pack.parts.map((p,i)=>'<section>'+row(pic(partImage(p),48),'<b>'+esc(p.name)+'</b>',badge(({mark:'장식',body:'몸체',icon:'완성 아이콘'})[p.slot]),esc(p.tags.join(' · ')))+
+ '<small>'+esc(p.targets?.map(t=>t.family+' / '+t.body+' ('+t.x+', '+t.y+')').join(', ')||p.family)+'</small>'+
+ (saved?row(tick('m'+i,'직접 사용',usable(state,pack,p.id)),tick('a'+i,'AI 허용',usable(state,pack,p.id,true)),tick('e'+i,'내보내기',true)):'')+'</section>').join('')+
+ (saved?row(action('saveGrant:'+index,'이 대화에 적용','btn'),action('exportParts','선택 부품 저장')):conflict?'<p>같은 ID와 버전의 내용이 달라요. 새 버전으로 보관하세요.</p>'+action('bump','버전 변경'):match?'<p>이미 보관한 팩입니다.</p>'+action('manage:'+shelf.packs.indexOf(match),'사용 설정'):action('storePack','보관함에 저장','btn')),'packs')
+}
+function stylesFor(id){
+ check(id&&items[id],'대상 아이템을 선택하세요.')
+ styleTarget=id;styleOptions=artOptions(state,shelf.packs)
+ const current=definitions(state).find(v=>v.id===id)
+ sheet('외형 연결',row(img(id,48),'<b>'+esc(items[id][0])+'</b>',action('packs','팩 설정'))+
+ (current.appearance?.packId?'<p>필요한 팩 · '+esc(packKey(current.appearance))+'</p>':'')+
+ '<small>적용한 품목만 변경됩니다. 다른 아이템과 획득 기록은 유지돼요.</small>'+
+ '<div class="tiles">'+styleOptions.map(({part,pack,look},i)=>action('previewStyle:'+i,pic(itemPicture({appearance:look}),52)+'<span>'+esc(part.name)+'<small>'+esc(pack.name)+' · '+esc(look.fallback.body)+'</small></span>','tile')).join('')+'</div>'+
+ (styleOptions.length?'':'<p>그래픽 팩에서 직접 사용할 부품을 선택하세요.</p>'),'create')
+}
+function previewStyle(i){
+ const {part,look}=styleOptions[i]
+ sheet('적용 미리보기',row(img(styleTarget,80),'→','<div id="newIcon"></div>')+
+ (part.slot==='mark'&&!look.bodyId?field('몸체 색상','<select id="shade">'+hues.map((h,j)=>option(h,hueNames[j])).join('')+'</select>'):'')+
+ action('connectStyle:'+i,esc(items[styleTarget][0])+'에 적용','btn'),'styleItem:'+styleTarget)
+ const paint=()=>{if($('#shade'))look.fallback.color=byId('shade');$('#newIcon').innerHTML=pic(itemPicture({appearance:look}),108)}
+ if($('#shade'))$('#shade').onchange=paint
+ paint()
+}
+Object.assign(commands,{
+ packs:packList,newPack:()=>{packDraft={format:'mongle-art',schemaVersion:1,packId:'my-pack',revision:1,name:'내 그래픽 팩',parts:[]};packForm()},
+ addPart,discardPart:i=>{packMeta();packDraft.parts.splice(+i,1);packForm()},
+ reviewPack:()=>{packMeta();inspectPack(normalizePack(packDraft))},
+ importPack:async()=>{const epoch=generation,p=await parsePack(await readJSON());if(epoch===generation&&$('#file'))inspectPack(p)},
+ editPack:i=>{packDraft=structuredClone(shelf.packs[i]);commands.bump()},
+ bump:()=>{packDraft.revision++;packForm()},
+ storePack:()=>shelfChange({file:packDraft},()=>{packList();report('보관했어요. 사용 설정에서 부품을 켜 주세요.')}),
+ manage:i=>inspectPack(shelf.packs[i],+i),
+ saveGrant:i=>{
+  const selected=key=>packDraft.parts.filter((p,j)=>$('[data-pick="'+key+j+'"]').checked).map(p=>p.id)
+  send({kind:'pack',index:+i,libraryRev:shelf.rev,manual:selected('m'),ai:selected('a')},()=>saved('그래픽 팩 사용 설정을 저장했어요.'))
+ },
+ exportParts:()=>exportPack(partialPack(packDraft,packDraft.parts.filter((p,i)=>$('[data-pick="e'+i+'"]').checked).map(p=>p.id))),
+ dlPack:i=>exportPack(shelf.packs[i]),
+ removePack:i=>removeEntry('packs',i),dropPack:i=>shelfChange({remove:'packs',index:+i},()=>{packList();render()}),
+ styleItem:stylesFor,relink:creator,previewStyle,
+ connectStyle:i=>{
+  const look=styleOptions[i].look
+  send({kind:'art',item:styleTarget,look,libraryRev:shelf.rev,pixels:pixelsOf(itemPicture({appearance:look}))},()=>saved('선택한 아이템에 연결했어요.'))
+ }
+})
 
 function drawTitle(){
  const l=state.lists[listIndex]
@@ -696,10 +1441,11 @@ function drawPanel(){
  const l=state.lists[listIndex],direct=['choice','gift'].includes(l.kind),claimed=state.claimed.includes(listIndex)
  const total=l.pool.reduce((v,x)=>v+x[1],0)
  let content='<select id="series" aria-label="뽑기 목록">'+state.lists.map((a,i)=>'<option value="'+i+'" '+(listIndex===i?'selected':'')+'>'+escapeText(a.name)+'</option>').join('')+'</select>'
- content+='<div class="row">'+button('newlist','＋ 목록 만들기','mini')+button('editlist',listIndex<4?'복사해 편집':'목록 편집','mini')+'</div>'
- if(l.bonus)content+='<div class="caption">확정 · '+items[l.bonus][0]+' × 1</div>'
- content+='<div class="list">'+l.pool.map(([k,w])=>pick(direct&&!claimed?'select:'+k:'',k,items[k][0],direct?(choice===k?'✓':'선택'):+(w*100/total).toFixed(2)+'%',k===choice)).join('')+'</div>'
+ content+='<div class="row">'+button('newlist','＋ 목록 만들기','mini')+button('editlist',listIndex<4||l.imported?'복사해 편집':'목록 편집','mini')+'</div>'
+ if(l.bonus)content+='<div class="caption">확정 · '+items[l.bonus][0]+' × '+(l.bonusQty||1)+'</div>'
+ content+='<div class="list">'+l.pool.map(([k,w])=>pick(direct&&!claimed?'select:'+k:'',k,items[k][0]+(l.quantities?' × '+l.quantities[k]:''),direct?(choice===k?'✓':'선택'):+(w*100/total).toFixed(2)+'%',k===choice)).join('')+'</div>'
  if(claimed)return content+'<div class="claimed">이미 받은 보상이에요.</div>'
+ if(l.locked)return content+button('link',escapeText(l.currency)+' '+l.cost+' · 가방 코인 연결','btn')
  if(l.cost>coins)return content+button('tab:2','코인 부족 · 채집하러 가기','btn')
  const cost=l.cost?img('coin',22)+l.cost+'개로 ':'무료 · '
  return content+button('run',cost+(direct?'선택한 보상 받기':'1회 뽑기'),'btn gold',direct&&!choice?'disabled':'')
@@ -713,16 +1459,16 @@ function editList(fresh){
  '<label id="bonusRow">확정 품목<select id="bonus">'+ids.map(k=>'<option value="'+k+'">'+items[k][0]+'</option>').join('')+'</select></label>'+
  '<small>가중치 0은 제외해요. 최대 8종까지 고를 수 있어요.<br>직접 선택은 1 이상인 품목을 모두 표시해요.</small>'+
  '<div class="weights">'+ids.map(k=>'<label>'+img(k,23)+'<span>'+items[k][0]+'</span><input type="number" min="0" max="1000" data-key="'+k+'" value="'+(weight[k]||0)+'"></label>').join('')+'</div>'+
- '<small id="problem" role="alert"></small>'+button('savelist:'+(fresh||listIndex<4?state.lists.length:listIndex),'목록 저장','btn'),'editor')
+ '<small id="problem" role="alert"></small>'+button('savelist:'+(fresh||listIndex<4||l.imported?state.lists.length:listIndex),'목록 저장','btn'),'editor')
  $('#kind').value=l.kind==='gift'?'choice':l.kind;$('#bonus').value=l.bonus||'stone'
  $('#kind').onchange=()=>$('#bonusRow').style.display=$('#kind').value==='mixed'?'flex':'none'
  $('#kind').onchange()
 }
 function saveList(index){
  try{
-  check(index<16,'목록이 가득 찼어요. 기존 사용자 목록을 편집하세요.')
+  check(index<48,'목록이 가득 찼어요. 기존 사용자 목록을 편집하세요.')
   const pool=Array.from(root.querySelectorAll('[data-key]'),input=>[input.dataset.key,input.valueAsNumber]).filter(([,w])=>w!==0)
-  const list=validateList({name:$('#lname').value,cost:$('#cost').valueAsNumber,kind:$('#kind').value,bonus:$('#bonus').value,pool})
+  const list=validateList({name:$('#lname').value,cost:$('#cost').valueAsNumber,kind:$('#kind').value,bonus:$('#bonus').value,pool},ids)
   send({kind:'list',index,list},()=>{listIndex=index;choice='';close();render()})
  }catch(e){$('#problem').textContent=e.message}
 }
@@ -775,6 +1521,7 @@ function history(){
  (state.history.map((h,i)=>button('review:'+i,img(Object.keys(h.rewards)[0],32)+'<span>'+rewardText(h.rewards)+'<small>'+escapeText(h.label)+' · '+new Date(h.at).toLocaleString('ko-KR')+'</small></span>›','logitem')).join('')||'<p>아직 기록이 없어요.</p>')+button('close','닫기','btn'))
 }
 root.addEventListener('change',event=>{
+ if(event.target.id==='location'&&!busy){spot=+event.target.value;render();return}
  if(event.target.id!=='series'||!state)return
  if(!busy){listIndex=+event.target.value;choice=''}
  render()
@@ -784,13 +1531,17 @@ root.addEventListener('click',event=>{
  if(!btn)return
  const [a,v]=btn.dataset.action.split(':'),n=+v
  if(a==='exit')return hide()
+ if(a==='close'&&pending?.query){clearPending();close();return}
  if(busy)return
  if(a==='reload')return open()
  if(!state||getChat()!==chat)return hide()
+ if(a==='link')return modal('<h2>가방 코인 연결</h2><p>'+escapeText(state.lists[listIndex].name)+' · 매회 '+state.lists[listIndex].cost+' 코인을 사용합니다. 연결해도 지금 차감되지는 않아요.</p>'+button('confirmLink','이 목록에 연결','btn'))
+ if(a==='confirmLink')return send({kind:'link',index:listIndex})
+ if(a==='settings')return settingsHome()
  if(a==='wear'||a==='undo'){
   if(!chosen)return close()
   const pixels=a==='undo'?null:Array.from(currentArt().getContext('2d').getImageData(0,0,32,32).data,x=>x.toString(16).padStart(2,'0')).join('')
-  send({kind:'art',item:chosen,pixels},()=>{
+  send({kind:'art',item:chosen,pixels,look:pixels&&(!studio.custom?appearance(studio.f,studio.z,studio.t,studio.m):studio.link||null)},()=>{
    if(pixels)wardrobe[chosen]={...studio,io:false};else delete wardrobe[chosen]
    tab=0;close();render()
   });return
@@ -810,6 +1561,7 @@ root.addEventListener('click',event=>{
   if(a==='view')tab=0
   if(a==='tocraft'){tab=3;recipe=Math.max(0,recipes.findIndex(([,r])=>r[chosen]))}
  }
+ if(a==='tabDraw'){close();tab=1}
  if(a==='tab')tab=n
  if(a==='theme'||a==='motion')return send({kind:'settings',theme:a==='theme'?n:theme,reduced:a==='motion'?motion:!motion})
  if(a==='filter')filter=n
@@ -817,7 +1569,7 @@ root.addEventListener('click',event=>{
  if(a==='spot')spot=n
  if(a==='recipe'){recipe=n;tab=3}
  if(a==='explore')tab=items[chosen][1]==='재료'?2:1
- if(a==='refill'){let need=recipes[recipe][1];spot=nodes.findIndex(([k])=>need[k]>(bag[k]||0));tab=2}
+ if(a==='refill'){let need=recipes[recipe][1];spot=nodes.findIndex(([k,,,many])=>Object.keys(many||{[k]:1}).some(id=>need[id]>(bag[id]||0)));if(spot<0){spot=0;return modal('<h2>채집 장소가 없어요</h2><p>필요한 재료가 들어 있는 목록을 가져오거나 뽑기에서 선택하세요.</p>'+button('tabDraw','뽑기 보기','btn'))}tab=2}
  render()
 })
 
