@@ -413,3 +413,86 @@ test('a suggested recipe using a permitted graphic keeps only the chosen item an
  assert.equal(action.state.art.item0,pixels)
  assert.equal(action.state.extra.items.length,1)
 })
+
+test('only a matching pending bench sheet is free and refresh requires an explicit user action',async()=>{
+ const f=fixture()
+ await f.configure()
+ f.generate(async()=>({content:JSON.stringify(proposals),usage:{prompt_tokens:251,completion_tokens:196,provider_raw:{private:'hidden'}}}))
+ const first=await requestBench(f,['herb','dew'])
+ const saved=first.answer
+ assert.equal(saved.usage.prompt_tokens,251)
+ assert.equal(saved.usage.completion_tokens,196)
+ assert.ok(saved.usage.ms>=0)
+ assert.doesNotMatch(JSON.stringify(saved),/provider_raw|hidden/)
+ f.restart()
+ const cached=await requestBench(f,['dew','herb'],{reuseOnly:true})
+ assert.deepEqual(cached.answer,saved)
+ assert.equal(f.calls.length,1)
+ const reroll=await requestBench(f,['herb','dew'],{fresh:true})
+ assert.notEqual(reroll.answer.key,saved.key)
+ assert.equal(f.calls.length,2)
+ await f.commit('gather',{index:0})
+ assert.equal((await requestBench(f,['herb','dew'],{reuseOnly:true})).ok,false)
+ assert.equal(f.calls.length,2)
+ const changed=await requestBench(f,['herb','dew'])
+ assert.equal(f.calls.length,3)
+ assert.ok(changed.ok)
+ assert.equal((await f.commit('runScene',{key:saved.key,version:1,recipe:'recipe0'})).ok,false)
+})
+test('Vertex low reasoning is limited to scene requests on the exact model and can be disabled',async()=>{
+ for(const [provider,model,fast,expected] of [
+  ['google_vertex','gemini-3.8-flash',undefined,'low'],
+  ['google_vertex','gemini-3.8-flash',false,undefined],
+  ['custom','gemini-3.8-flash',true,undefined],
+  ['google_vertex','another-model',true,undefined]
+ ]){
+  const side={id:'sub',provider,model}
+  const f=fixture(()=>0,side)
+  await f.commit('configure',{mode:'auto',enabled:true,profile:side,fast})
+  await f.finish(await f.prompt())
+  assert.equal(f.calls[0].parameters.thinkingConfig?.thinkingLevel,expected)
+  assert.equal(f.calls.length,1)
+  const scene=(await f.get()).link.events[0]
+  assert.equal(scene.status,'ready')
+  assert.ok(scene.usage.ms>=0)
+  assert.equal(scene.usage.prompt_tokens,undefined)
+  assert.equal((await f.prepare(scene.key)).status,'ready')
+  assert.equal(f.calls.length,1)
+ }
+})
+test('no unused art, unrelated guides, inventory or prices in a compact draw request',()=>{
+ const state=defaults()
+ state.guides.craft='secret workshop'
+ const plan=scenePlan(state,[],{kind:'draw',label:'마을 캡슐'})
+ assert.doesNotMatch(JSON.stringify(plan.messages),/secret workshop|inventory|candidates|optional matching alias|새싹풀/)
+ const input=JSON.parse(plan.messages[1].content)
+ assert.ok(input.instructions.includes(state.guides.drawReward))
+ assert.equal(input.cue,'마을 캡슐')
+})
+
+test('art hints prioritize a relevant late part, cap tags and respect AI permissions',async()=>{
+ const f=fixture()
+ await f.configure()
+ const parts=Array.from({length:14},(_,i)=>({
+   id:'charm'+i,slot:'icon',family:'jewel',name:'Charm '+i,
+   tags:i===13?['forbidden','garden']:i===12?['red','blue','gold','silver','garden']:['red'],
+   art:{type:'rgba',source:'ff00aaff'.repeat(1024)}
+ }))
+ const pack={format:'mongle-art',schemaVersion:1,name:'Garden',packId:'kit',revision:1,parts}
+ const ids=parts.map(p=>p.id)
+ const sync=await f.request('query',{kind:'shelf',file:pack,libraryRev:0,rev:(await f.get()).rev})
+ assert.ok(sync.ok,sync.error)
+ const grant=await f.commit('pack',{manual:ids,ai:ids.slice(0,13),libraryRev:1,index:0})
+ assert.ok(grant.ok,grant.error)
+ const state=await f.get()
+ const plan=scenePlan(state,[pack],{kind:'reward',label:'GARDEN'})
+ const {candidates}=JSON.parse(plan.messages[1].content)
+ assert.equal(candidates.length,12)
+ assert.equal(candidates[0].tags[0],'garden')
+ assert.equal(candidates[0].tags.length,4)
+ assert.equal(plan.allowed[0].part.id,'charm12')
+ assert.doesNotMatch(JSON.stringify(candidates),/forbidden/)
+ const make=art=>sceneFile({name:'Charm',items:[{name:'Leaf',family:'jewel',description:'Green leaf',art}]},'reward',plan,state)
+ assert.equal(make('A1').items[0].appearance.partId,'charm12')
+ assert.equal(make('A13').items[0].appearance.packId,undefined)
+})

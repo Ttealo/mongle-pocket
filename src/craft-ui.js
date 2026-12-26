@@ -12,7 +12,7 @@ function receiptActions(r){
 function recipeLink(){
  return state.link.bench?.status==='ready'?action('lastSheet',img('book',24)+' 최근 AI 제작법 보기','mini'):''
 }
-function materialPicker(selected=[],origin=null){
+function materialPicker(selected=[],origin=null,wish=''){
  craftingFrom=origin
  const materials=heldMaterials(),profile=state.link.profile
  const suggested=materials.filter(k=>selected.includes(k)).slice(0,3)
@@ -23,7 +23,7 @@ function materialPicker(selected=[],origin=null){
  sheet('작은 제작대',
   '<section class="basket">'+row(img('pot',48),'<b>'+heading+'</b>',badge('<span id="countMat"></span> / 3종'))+
   '<div class="materials">'+(cells||'먼저 재료를 채집하세요.')+'</div></section>'+
-  field('무엇을 만들까요? · 선택 입력',input('wish','',200))+
+  field('무엇을 만들까요? · 선택 입력',input('wish',wish,200))+
   (profile?'<small>'+esc(profile.model)+'에 선택한 재료 이름과 보유량, 요청, 관련 지침과 허용된 외형 후보를 보내요. 최대 3가지 중 한 가지를 선택해요.</small>'+
     action('askRecipes','제작법 추천받기 · AI 1회','btn')+
     (state.link.enabled?'':'<small>채팅 연동이 꺼져 있어 결과는 가방에만 남아요.</small>'):
@@ -34,7 +34,13 @@ function materialPicker(selected=[],origin=null){
    $('#countMat').textContent=keys.length
    for(const cell of all('.mcell input'))cell.disabled=keys.length>=3&&!cell.checked
    const ask=$('[data-do=askRecipes]')
-   if(ask)ask.disabled=!keys.length
+   if(ask){
+     ask.disabled=!keys.length
+     const b=state.link.bench
+     const same=b?.status==='ready'&&b.signature===recipeSignature(keys,materialLabel(),origin?.id,state,shelf)
+     ask.dataset.reuse=String(!!same)
+     ask.textContent=same?'준비된 제작법 보기 · 무료':'제작법 추천받기 · AI 1회'
+   }
    const matched=recipes.map(([item,needs,,name],i)=>{
      if(!keys.length||!keys.every(k=>needs[k]))return ''
      const missing=Object.keys(needs).some(k=>!(bag[k]>=needs[k]))
@@ -42,15 +48,22 @@ function materialPicker(selected=[],origin=null){
    }).join('')
    $('#localRecipes').innerHTML=matched?'<b>저장된 제작법 · AI 호출 없음</b>'+matched:''
  }
+ $('#wish').oninput=update
  $('.materials').onchange=update
  update()
 }
 function pickedMaterials(){return all('.mcell input:checked').map(el=>el.value)}
+function materialLabel(){
+ return byId('wish')||((craftingFrom?craftingFrom.label+' · ':'')+'선택한 재료로 만들기')
+}
 function requestRecipes(){
  const selected=pickedMaterials()
  check(selected.length>0&&selected.length<=3,'재료를 1~3종 골라 주세요.')
- const label=byId('wish')||((craftingFrom?craftingFrom.label+' · ':'')+'선택한 재료로 만들기')
- query({kind:'prepareBench',selected,receiptId:craftingFrom?.id,label},event=>{
+ askBench(selected,materialLabel(),craftingFrom?.id)
+}
+function askBench(selected,label,receiptId,fresh=false){
+ const reuseOnly=!fresh&&$('[data-do=askRecipes]')?.dataset.reuse==='true'
+ query({kind:'prepareBench',selected,receiptId,label,fresh,reuseOnly},event=>{
    state.link.bench=event
    previewScene(event)
  })
@@ -100,6 +113,8 @@ Object.assign(commands,{
  localRecipe:i=>{tab=3;recipe=+i;close();render()},
  lastSheet:()=>previewScene(state.link.bench),
  askRecipes:requestRecipes,
+ editMaterials:()=>materialPicker(activeScene.selected,state.history.find(h=>h.id===activeScene.receiptId),activeScene.label),
+ freshRecipes:()=>askBench(activeScene.selected,activeScene.label,activeScene.receiptId,true),
  keepRecipe:()=>{
    const file=activeScene.file,r=file.recipes[selectedRecipe]
    previewFile(subset({...file,name:r.name},{recipes:[r.id]}),'import')

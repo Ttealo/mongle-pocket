@@ -1,0 +1,89 @@
+/* Keep the saved receipt readable independently of the reveal. */
+.prizeStage{position:relative;width:100%}
+.result .stage{height:auto;aspect-ratio:160/92;border:2px solid var(--line)}
+.result .stage>img{max-height:85%;object-fit:contain}
+.result .stage canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+.result .revealing img{visibility:hidden}
+.skip{position:absolute;z-index:3;bottom:5px;right:5px;padding:7px 10px;background:#fff9e3ed;border:2px solid var(--line);border-radius:11px;font-size:12px;font-weight:800}
+.result .popword{font-size:24px;line-height:1.25}
+.result{gap:10px}
+.dialog>*{flex-shrink:0;min-width:0;overflow-wrap:anywhere}
+.earned{display:grid;gap:5px}
+.earned>div{display:flex;gap:9px;align-items:center;padding:5px 10px;text-align:left;background:#fffdf4;border:2px solid var(--line);border-radius:13px}
+.earned b{flex:1;font-size:16px}
+.earned strong{color:var(--deep)}
+.waitNotice{pointer-events:none;position:absolute;z-index:12;bottom:9%;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:18px;white-space:nowrap}
+.settings .usage{font-size:12px;color:var(--muted);text-align:center}
+.settings .sheetBody>.mini,.result>.mini{border-radius:11px;min-height:38px}
+main,.panel.dialog,.layer{overscroll-behavior:contain;scroll-padding-block:12px 68px}
+.dialog .close{background:var(--bg);border-radius:50%;width:38px;height:38px;line-height:1;right:7px;top:6px}
+.settings .sheetHead{min-height:34px}
+@media(max-width:680px),(pointer:coarse){
+ .ico,.dialog .close{width:40px;height:40px}
+ .chip,.mini,footer button,.settings .mini,.settings .tick,.settings .sheetBody>.mini,.result>.mini,select,.pick,.skip{min-height:42px}
+ .btn,nav button{min-height:46px}
+ .settings input:not([type=checkbox]),.settings textarea,select,input{font-size:16px}
+ .screen button:hover{transform:none}
+ .screen button:not(:disabled):active{filter:brightness(.96);transform:translateY(1px)}
+}
+@media(max-width:680px){
+ .layer{padding:7px;grid-template-columns:minmax(0,1fr)}
+ .dialog.settings{padding:12px 12px 18px}
+ .panel.dialog{max-height:100%;scrollbar-width:thin}
+ .settings .sheetHead{margin-bottom:8px}
+ .settings .sheetBody,.settings section{gap:7px}
+ .settings .sheetBody>[data-do=confirmScene],.settings .sheetBody>[data-do=askRecipes]{position:sticky;bottom:0;z-index:2;box-shadow:inset 0 -3px #0002,0 3px var(--ink),0 0 0 5px var(--bg)}
+ .settings #status:not(:empty){z-index:4}
+ .result{padding:12px 14px 18px}
+ .content{gap:8px}
+ .scene{height:clamp(156px,24vh,190px)}
+ .object{max-width:145px}
+ .right .stage{height:110px}
+ .right .stage img{max-height:92%;object-fit:contain}
+ .grid{max-height:clamp(175px,34vh,320px)}
+ .tools{gap:4px}
+ header .tools .ico{flex:none;min-width:39px}
+ .scene .node{width:46px;height:46px;padding:3px}
+ .scene .node img{width:35px}
+ .scene .node:nth-last-child(2){top:60%!important;left:27%!important}
+ .scene .node:nth-last-child(3){top:23%!important;left:41%!important}
+ .scene .node:last-child{top:6%!important}
+ nav{margin-right:26px}
+ .screen .dialog h2{padding-inline-end:16px}
+ .dialog.result .close{right:34px}
+ .panel.dialog>.close{right:32px}
+ .settings .sheetHead{padding-right:55px}
+ .dialog .sheetHead h2{padding-right:0}
+ .dialog .recipeOption{min-width:0}
+ .settings .tile span{min-width:0}
+ header,.chips{flex-wrap:wrap}
+ .chips{gap:0}
+ header .stat{font-size:13px}
+ .panel.dialog h2{overflow-wrap:anywhere;word-break:normal}
+ .settings .sheetHead h2{font-size:18px}
+ .settings .line .field{min-width:98px}
+ .result .stage{max-height:200px}
+ .dialog .close{right:4px;top:4px}
+ .logo img{width:28px}
+ .materials{max-height:31vh}
+ .screen footer{padding-bottom:max(5px,env(safe-area-inset-bottom))}
+}
+@media(max-width:370px){
+ .panel:not(.dialog){padding-inline:7px}
+ header .logo img{display:none}
+ header .tools{gap:3px}
+ .logo h1{font-size:17px}
+ .ico{width:38px}
+ .stat{font-size:12px;padding-inline:3px}
+ .slot img{width:78%}
+ .chip{font-size:12px;padding-inline:7px}
+ nav button{font-size:12px}
+ .settings .mcell{gap:2px}
+ .mcell img{width:22px}
+ .settings .tile{padding-inline:7px}
+}
+@media(max-height:600px){
+ .result .prizeStage{width:min(100%,225px);margin-inline:auto}
+ .result{gap:6px}
+ .dialog .stage{max-height:130px}
+}

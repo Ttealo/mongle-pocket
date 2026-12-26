@@ -50,30 +50,28 @@ function rewardText(dict){return Object.entries(dict).map(([k,n])=>items[k][0]+'
 let latest
 function showReceipt(receipt,before){
  latest=receipt
- const k=Object.keys(receipt.rewards).at(-1)
+ const prizes=Object.keys(receipt.rewards)
+ const k=prizes.at(-1)
  if(!before[k])seen=k
  chosen=k;filter=0;choice=''
  render()
- modal('<div class="popword">'+['','푱!','뽁!','짜잔!'][tab]+'</div>'+stage(k,128)+'<h2>'+rewardText(receipt.rewards)+'</h2><p class="caption">가방에 담았어요 · 코인 '+coins+'개</p>'+
- receiptActions(receipt)+button('view','가방에서 보기','btn')+button(tab===2?'tocraft':'close',tab===2?'제작하러 가기':'계속 둘러보기','mini')+
- pinButton(),'result')
- if(motion)for(let i=0;i<16;i++){
-  const p=document.createElement('i'),a=i*Math.PI/8
-  p.className='fx';p.textContent=i%2?'✦':'◆';p.style.cssText='--x:'+Math.cos(a)*159+'px;--y:'+Math.sin(a)*139+'px;color:'+['#fc6c98','#ffce46','#77dfbf'][i%3];$('.result').append(p)
- }
+ const earned=prizes.map(key=>'<div>'+img(key,36)+'<b>'+esc(items[key][0])+'</b><strong>× '+receipt.rewards[key]+'</strong></div>').join('')
+ const spent=Object.keys(receipt.spent).length?'<small>사용한 재료 · '+esc(rewardText(receipt.spent))+'</small>':''
+ const delta=receipt.delta?' ('+(receipt.delta>0?'+':'')+receipt.delta+')':''
+ modal('<div class="popword">'+(({craft:'짜잔!',gather:'뽁!'})[receipt.kind]||'푱!')+'</div>'+
+  '<div class="prizeStage">'+stage(k,120)+button('skipReveal','건너뛰기','skip','hidden')+'</div>'+
+  '<div class="earned">'+earned+'</div>'+spent+'<p class="caption">가방에 담았어요 · 코인 '+coins+'개'+delta+'</p>'+
+  receiptActions(receipt)+button('view','가방에서 보기','btn')+button(tab===2?'tocraft':'close',tab===2?'저장 제작법 보기':'계속 둘러보기','mini')+
+  pinButton(),'result')
+ revealReward(receipt)
 }
 function run(){
  if(!tab||busy)return
  const index=[0,listIndex,spot,recipe][tab]
- app.classList.add('working')
- if(motion&&tab!==2){
-  const icons=tab===3?Object.keys(recipes[recipe][1]):[['star','capsule','flower'][theme]]
-  icons.forEach((k,i)=>{const el=document.createElement('img');el.src=url(k);el.alt='';el.className='toss'+(tab===3?' ingredient':'')+(i?' second':'');el.style.setProperty('--side',i?'112%':'-210%');$('.scene').append(el)})
- }
  send({kind:['','draw','gather','craft'][tab],index,place:localPlace,pick:choice},showReceipt)
 }
 function fly(){
- const src=$('.result img')
+ const src=$('.result .stage img')
  if(!src||!motion)return
  const x=src.getBoundingClientRect(),y=$('nav img').getBoundingClientRect(),offset=screen.getBoundingClientRect(),el=src.cloneNode()
  el.className='fly';el.style.left=x.left-offset.left+'px';el.style.top=x.top-offset.top+'px'
@@ -105,6 +103,7 @@ root.addEventListener('click',event=>{
  if(!btn)return
  const [a,v]=btn.dataset.action.split(':'),n=+v
  if(a==='exit')return hide()
+ if(a==='skipReveal')return stopReveal()
  if(a==='close'&&pending?.query){clearPending();close();return}
  if(busy)return
  if(a==='reload')return open()

@@ -1,4 +1,4 @@
-import {parseCue,cleanHistory,sceneTag,summaryOf,sceneList,generateScene,sceneKinds} from './scenes.js'
+import {parseCue,cleanHistory,sceneTag,summaryOf,sceneList,generateScene,sceneKinds,recipeSignature} from './scenes.js'
 import {check,applyCommand,sites,recipes} from './engine.js'
 import {mergeFile,short,subset} from './catalog.js'
 
@@ -69,7 +69,7 @@ export function makeBridge(api,access,serial,random){
       if(cmd.index===undefined&&!cmd.retry&&event.status!=='new')return {answer:pendingView(event,false)}
       const index=cmd.retry?null:cmd.index!==undefined?cmd.index:link.sources[event.kind]
       event.version=(event.version||0)+1
-      delete event.file;delete event.error
+      delete event.file;delete event.error;delete event.usage
       event.index=index??null
       if(event.index!==null){
         event.file=sceneList(state,event.kind,index)
@@ -98,6 +98,7 @@ export function makeBridge(api,access,serial,random){
           if(latest.shelf.rev!==shelf.rev||JSON.stringify(state.packs)!==JSON.stringify(latest.state.packs)){
             for(const v of file?.items??[])if(v.id.startsWith('new')&&v.appearance?.packId)v.appearance=v.appearance.fallback
           }
+          if(event.usage)live.usage=event.usage
           if(file&&!controller.signal.aborted){live.file=file;live.status='ready'}
           else{live.status='failed';live.error=error||'준비 시간이 지났어요.'}
           await latest.save(latest.state)
@@ -124,13 +125,17 @@ export function makeBridge(api,access,serial,random){
       if(cmd.receiptId)check(origin,'채집 기록을 찾지 못했어요.')
       if(origin?.source)check(link.enabled&&await validSource(origin.source,await recent(id)),'채집 장면이 바뀌었어요. 가방에서 다시 시작하세요.')
       const label=short(cmd.label||'선택한 재료로 만들기',200)
-      const signature=JSON.stringify([selected,label,origin?.id,state.rev])
+      // Reuse only in this bag, with the same guides, profile, stock and pack permissions.
+      const signature=recipeSignature(selected,label,origin?.id,state,shelf)
+      if(!cmd.fresh&&link.bench?.status==='ready'&&link.bench.signature===signature)return {answer:link.bench}
+      check(!cmd.reuseOnly,'보관함이나 추천이 바뀌었어요. 가방을 다시 열어 주세요.')
       const job=inflight.get(key)
       if(job){
         check(job.signature===signature,'다른 제작법을 준비하고 있어요.')
         return {promise:job.promise}
       }
-      const event={key:'bench_'+cmd.id,kind:'craft',index:null,selected,label,version:1,status:'ready',origin:origin?.source}
+      const event={key:'bench_'+cmd.id,kind:'craft',index:null,signature,selected,label,version:1,status:'ready',
+        ...(origin?{receiptId:origin.id}:{}),...(origin?.source?{origin:origin.source}:{})}
       if(link.bench?.key===event.key)return {answer:link.bench}
       const controller=new AbortController()
       const run=async()=>{

@@ -1,7 +1,7 @@
 {
   "identifier": "mongle_pocket",
   "name": "몽글포켓",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "Ttealo",
   "description": "반자동·수동·자동으로 대화 속 뽑기와 채집, 제작을 준비하고 확정한 결과를 다음 답변에 반영하세요.",
   "github": "https://github.com/Ttealo/mongle-pocket",

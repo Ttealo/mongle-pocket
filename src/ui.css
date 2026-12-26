@@ -71,7 +71,7 @@ footer small{color:#eee3fb}
 .layer:empty{display:none}
 .dialog{width:min(360px,100%);text-align:center;display:flex;flex-direction:column;gap:13px;animation:pop .38s both}
 .close{position:absolute;right:15px;top:12px;font-size:25px;z-index:5}
-.fx{position:absolute;pointer-events:none;left:50%;top:41%;animation:burst .85s ease-out forwards;color:gold;font-size:23px;text-shadow:0 2px #e48549}
+
 .popword{font-size:26px;font-weight:950;color:var(--deep);transform:rotate(-5deg)}
 .result .stage{height:185px;background:repeating-conic-gradient(from 20deg,#fff5cd 0 12deg,#ffe6ba 12deg 24deg)}
 .result .stage img{animation:pop .44s both}
@@ -81,23 +81,14 @@ footer small{color:#eee3fb}
 .edit{display:flex;justify-content:center;gap:12px}
 .edit button:not(.swatch){padding:4px;border-radius:8px}
 .edit .on{background:var(--tint);box-shadow:0 0 0 2px var(--deep)}
-.working .object img{animation:shake .15s 3}
-.toss{position:absolute;left:50%;top:51%;width:55px;z-index:4;pointer-events:none;animation:drop .66s cubic-bezier(.3,0,.5,1) both}
-.toss.ingredient{animation:stir .56s ease-in both}
-.toss.ingredient.second{animation-delay:.12s}
-@keyframes drop{0%,18%{transform:translate(-50%,50%) scale(.15);opacity:0}40%{transform:translate(-50%,95%) rotate(-20deg) scale(.86);opacity:1}75%{transform:translate(-50%,-64%) rotate(12deg) scale(1.18)}100%{transform:translate(-50%,-50%) scale(1.4)}}
-@keyframes stir{0%{transform:translate(var(--side),-20%) rotate(-30deg) scale(.5);opacity:0}48%{transform:translate(calc(var(--side) * .6),-160%) rotate(15deg) scale(1);opacity:1}100%{transform:translate(-50%,-9%) rotate(92deg) scale(.15);opacity:0}}
-.working .node.on{animation:pluck .44s both}
-.working button{pointer-events:none}
+.working button:not([data-action=exit]){pointer-events:none}
 .fly{position:absolute;z-index:10;pointer-events:none;transition:transform .5s cubic-bezier(.36,-.5,.78,.78),opacity .52s}
-@keyframes pluck{50%{transform:translateY(-25px) scale(1.18)}100%{transform:translateY(-45px) scale(.4);opacity:.1}}
-@keyframes shake{25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
 @keyframes drift{50%{transform:translateY(-5px)}}
 @keyframes tw{50%{opacity:.4;transform:scale(.7)}}
 @keyframes pop{0%{transform:scale(.42);opacity:0}64%{transform:scale(1.09)}85%{transform:scale(.96)}100%{transform:scale(1)}}
-@keyframes burst{0%{transform:translate(-50%,-50%) scale(.4)}70%{opacity:1}100%{transform:translate(var(--x),var(--y)) rotate(100deg);opacity:0}}
+
 .reduced *{animation:none!important;transition:none!important}
-.reduced .fx,.reduced .toss{display:none}
+
 @media(max-width:680px){
 main{width:min(96%,470px);padding:10px 0}
 .panel{padding:13px 13px 19px;border-radius:19px;border-width:3px}

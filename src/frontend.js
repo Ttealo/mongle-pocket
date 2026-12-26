@@ -22,7 +22,7 @@ export function setup(ctx){
  widget.setVisible(false)
  widget.root.style.width='100%';widget.root.style.height='100%'
  const host=document.createElement('div')
- host.dataset.monglePocket='0.4.0'
+ host.dataset.monglePocket='0.5.0'
  widget.root.append(host)
  const root=host.attachShadow({mode:'open'})
  root.innerHTML='<style>'+styles+'</style><div class="screen"><canvas id="land"></canvas><div id="sky"></div><main><section class="panel" id="app"></section><footer></footer></main><div class="layer" role="dialog" aria-label="몽글포켓" aria-modal="true" aria-live="polite"></div></div>'
@@ -35,7 +35,7 @@ export function setup(ctx){
  function clearPending(){
   if($('.settings'))$('.settings .close').disabled=false
   generation++;if(pending){clearTimeout(pending.timer);pending=null}
-  busy=false;app.classList.remove('working')
+  endWait()
  }
  function hide(){
   sessionDraft=null;worldRows=[];available=[];draftResult=null;transfer=null;packDraft=null
@@ -67,11 +67,24 @@ export function setup(ctx){
   notice('가방을 불러오는 중이에요.')
   send()
  }
+ function endWait(){
+  busy=false;app.classList.remove('working')
+  root.querySelector('.waitNotice')?.remove()
+  screen.removeAttribute('aria-busy')
+ }
  function send(command=null,after=null,query=false){
   if(busy||!opened)return
   if(getChat()!==chat)return hide()
   const requestId=makeId(),epoch=++generation
   busy=true
+  screen.setAttribute('aria-busy','true')
+  if(command&&!query&&!$('.settings')){
+   app.classList.add('working')
+   const waiting=document.createElement('div')
+   waiting.className='waitNotice';waiting.setAttribute('role','status')
+   waiting.textContent='가방에 저장하는 중…'
+   screen.append(waiting)
+  }
   const timer=setTimeout(()=>{
    if(epoch!==generation)return
    clearPending();if(query)return report('응답 시간이 지났어요. 자동으로 다시 요청하지 않아요.')
@@ -91,11 +104,11 @@ export function setup(ctx){
   const {timer,after,epoch,query}=pending
   clearTimeout(timer);pending=null
   if(!msg.ok){clearPending();if(query||$('.settings'))return report(msg.error);notice(msg.error||'요청을 완료하지 못했어요.');return}
-  if(query){busy=false;report('');try{after(msg.answer)}catch(e){report(e.message)}return}
+  if(query){endWait();report('');try{after(msg.answer)}catch(e){report(e.message)}return}
   const apply=()=>{
    if(generation!==epoch||!opened)return
    if(getChat()!==chat)return hide()
-   busy=false;app.classList.remove('working')
+   endWait()
    const before=bag
    shelf=msg.shelf||shelf;state=msg.state;syncCatalog();bag=state.bag;coins=state.coins;theme=state.theme
    motion=!(state.reduced??win.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -109,7 +122,8 @@ export function setup(ctx){
     if(cache[id]!==href)wardrobe[id]={custom:u.c}
     cache[id]=href
    }
-   if(after)after(msg.receipt,before)
+   if(msg.replay&&msg.receipt){render();review(msg.receipt)}
+   else if(after)after(msg.receipt,before)
    else{
     close();render()
     const target=sceneRequest
@@ -124,7 +138,7 @@ export function setup(ctx){
     }
    }
   }
-  setTimeout(apply,msg.receipt&&motion?(tab===2?460:690):0)
+  apply()
  })
  const offSwitch=ctx.events.on('CHAT_SWITCHED',()=>{if(opened)hide();chat='';clearPins();visibleCards=[];paintCards();refreshCards()})
  const offClick=toggle.onClick(()=>opened?hide():open())
@@ -179,7 +193,7 @@ export function setup(ctx){
  }
  // @views
  return ()=>{
-  clearPending();opened=false
+  clearPending();stopReveal();opened=false
   win.removeEventListener('resize',resize);document.removeEventListener('keydown',keydown,true)
   clearTimeout(refreshTimer)
   for(const off of [...offSwipes,offTags,offCards,offScene,offFooter,offSwitch,offClick,offReply])if(typeof off==='function')off()

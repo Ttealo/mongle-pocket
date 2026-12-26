@@ -91,6 +91,19 @@ export function resolvePart(s,packs,look,ai=false){
   const target=part.targets.find(t=>t.family===base.family&&t.body===(body?'local:'+body.id:base.body))
   return target?{part,body,target}:null
 }
+// Prefer related parts before limiting the prompt. Keep aliases tied to this request.
+export function artHints(state,packs,topic){
+  const text=topic.toLowerCase()
+  const rank=o=>o.part.tags.reduce((n,t)=>n+Number(text.includes(t.toLowerCase())),0)
+  const options=artOptions(state,packs,true)
+  if(options.length>12)options.sort((a,b)=>rank(b)-rank(a))
+  const allowed=options.slice(0,12)
+  const candidates=allowed.length?allowed.map(({part,look},i)=>({
+    alias:'A'+(i+1),family:look.fallback.family,
+    tags:[...new Set(part.tags)].sort((a,b)=>Number(text.includes(b.toLowerCase()))-Number(text.includes(a.toLowerCase()))).slice(0,4)
+  })):undefined
+  return {allowed,candidates}
+}
 export function artOptions(s,packs,ai=false){
   const options=[]
   for(const pack of packs)for(const part of pack.parts){

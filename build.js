@@ -1,8 +1,8 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 const read=name=>readFileSync('src/'+name,'utf8').replaceAll('\r\n','\n')
 const strip=source=>source.replace(/^export /gm,'')
-const css=['ui.css','studio.css','extension.css','settings.css'].map(read).join('\n')
-const pieces=['pixels','world','parts','details','workshop','panel','settings','transfer','graphics','actions','chat-ui','craft-ui'].map(k=>read(k+'.js'))
+const css=['ui.css','studio.css','extension.css','settings.css','touch.css'].map(read).join('\n')
+const pieces=['pixels','world','parts','details','workshop','panel','settings','transfer','graphics','reveal','actions','chat-ui','craft-ui'].map(k=>read(k+'.js'))
 const ui=read('frontend.js').replace('// @views',()=>pieces.join('\n')).replace('// @style',()=> 'const styles='+JSON.stringify(css))
 mkdirSync('dist',{recursive:true})
 const engine=read('engine.js')

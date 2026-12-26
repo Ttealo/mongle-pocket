@@ -96,15 +96,17 @@ function guideText(v){return esc(typeof v==='object'?Object.values(v).filter(Boo
 function startSuggest(){
  query({kind:'profiles'},profiles=>{
   available=profiles
-  const options=artOptions(state,shelf.packs,true).slice(0,12)
   sheet('목록 초안',profileBox(profiles)+field('종류','<select id="activity">'+groups.map(g=>option(g,groupNames[g])).join('')+'</select>')+
   field('요청 내용',input('topic','',200))+'<section id="context"></section>'+
-  '<small>전송할 부품 별칭 · '+(options.map(({part,look},i)=>esc('A'+(i+1)+' '+look.fallback.family+' '+part.tags.join(' '))).join(' / ')||'없음')+'</small>'+
+  '<small id="artPreview"></small>'+
   '<small>세계서 원문과 가방은 보내지 않아요. 결과는 검토 후 직접 적용하세요.</small>'+action('makeList','목록 만들기 · 서브 AI 1회','btn'))
-  const preview=()=>{const group=byId('activity')
+  const preview=()=>{const group=byId('activity'),g=state.guides
+   const key=({items:'items',draws:'drawReward',gathering:'gather',recipes:'craft'})[group]
+   const {candidates}=artHints(state,shelf.packs,[g.world,g.note,byId('topic'),g[key]].join(' '))
+   $('#artPreview').textContent='전송할 부품 별칭 · '+(candidates?.map(c=>[c.alias,c.family,...c.tags].join(' ')).join(' / ')||'없음')
    $('#context').innerHTML='<b>함께 보낼 지침</b>'+[...new Set(['world','note','items',group==='draws'?'drawReward':group==='gathering'?'gather':group==='recipes'?'craft':'items',...(group==='draws'?['currency']:[])])].map(k=>'<p>'+guideText(state.guides[k])+'</p>').join('')
   }
-  $('#activity').onchange=preview;preview()
+  $('#activity').onchange=preview;$('#topic').oninput=preview;preview()
  })
 }
 function saved(text){
