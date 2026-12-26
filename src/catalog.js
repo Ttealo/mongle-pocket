@@ -91,10 +91,11 @@ export function normalizePreset(raw){
     return unique(data,8,'item').map(v=>ref(v,weighted))
   }
   file.draws=unique(raw.draws??[],48).map(v=>{
-    fields(v,['id','name','kind','drawCount','withReplacement','cost','pool','bonus'])
+    fields(v,['id','name','kind','drawCount','withReplacement','cost','pool','bonus','extras','turns'])
     const kind=v.kind??'draw'
     requireValue(['draw','mixed','choice'].includes(kind)&&(v.drawCount??1)===1&&(v.withReplacement??true)===true,'지원하지 않는 뽑기 규칙이에요.')
     requireValue((kind==='mixed')===!!v.bonus,'확정 보상을 확인하세요.')
+    requireValue(v.extras===undefined||(v.bonus&&Array.isArray(v.extras)&&v.extras.length>0),'혼합 목록의 확정 보상을 확인하세요.')
     const pool=rows(v.pool,true)
     if(kind==='choice')requireValue(pool.every(r=>r.weight===1),'직접 선택의 가중치는 1이어야 해요.')
     let cost=null
@@ -102,11 +103,30 @@ export function normalizePreset(raw){
       fields(v.cost,['currency','amount'])
       cost={currency:title(v.cost.currency,32),amount:numberIn(v.cost.amount)}
     }
-    return {id:identifier(v.id),name:title(v.name,20),kind,drawCount:1,withReplacement:true,cost,pool,...(v.bonus?{bonus:ref(v.bonus)}:{})}
+    const result={id:identifier(v.id),name:title(v.name,20),kind,drawCount:1,withReplacement:true,cost,pool}
+    if(v.bonus)result.bonus=ref(v.bonus)
+    if(v.extras)result.extras=rows([v.bonus,...v.extras]).slice(1)
+    if(v.turns!==undefined)result.turns=numberIn(v.turns,5)
+    return result
   })
   file.gathering=unique(raw.gathering??[]).map(v=>{
-    fields(v,['id','name','guaranteed'])
-    return {id:identifier(v.id),name:title(v.name),guaranteed:rows(v.guaranteed)}
+    fields(v,['id','name','guaranteed','extra','places','turns'])
+    const place=p=>{
+      const result={name:title(p.name),guaranteed:rows(p.guaranteed)}
+      if(p.extra){
+        const {chance,...item}=p.extra
+        result.extra={...ref(item),chance:numberIn(chance,100)}
+      }
+      return result
+    }
+    const row={id:identifier(v.id),...place(v)}
+    if(v.turns!==undefined)row.turns=numberIn(v.turns,5)
+    if(v.places!==undefined){
+      requireValue(Array.isArray(v.places)&&v.places.length<=4,'추가 장소는 최대 4곳이에요.')
+      row.places=v.places.map(p=>{fields(p,['name','guaranteed','extra']);return place(p)})
+      requireValue(new Set([row.name,...row.places.map(p=>p.name)]).size===row.places.length+1,'장소 이름을 구분해 주세요.')
+    }
+    return row
   })
   file.recipes=unique(raw.recipes??[]).map(v=>{
     fields(v,['id','name','ingredients','product'])
@@ -116,8 +136,8 @@ export function normalizePreset(raw){
   return file
 }
 export function references(g,v){
-  if(g==='draws')return v.pool.concat(v.bonus??[])
-  if(g==='gathering')return v.guaranteed
+  if(g==='draws')return v.pool.concat(v.bonus??[],v.extras??[])
+  if(g==='gathering')return [v,...v.places??[]].flatMap(p=>p.guaranteed.concat(p.extra??[]))
   if(g==='recipes')return [...v.ingredients,v.product]
   return []
 }
@@ -142,7 +162,7 @@ export function toFile(s,sites,recipes){
   const draws=s.lists.flatMap((v,i)=>v.once?[]:[{
     id:'d'+i,name:v.name,kind:v.kind,cost:v.cost?{currency:v.currency||'코인',amount:v.cost}:null,
     pool:v.pool.map(([item,weight])=>({item,weight,qty:v.quantities?.[item]??1})),
-    ...(v.bonus?{bonus:{item:v.bonus,qty:v.bonusQty??1}}:{})
+    ...(v.bonus?{bonus:{item:v.bonus,qty:v.bonusQty??1}}:{}),...(v.extras?{extras:v.extras}:{}),...(v.turns?{turns:v.turns}:{})
   }])
   return normalizePreset({format:'mongle-pocket',schemaVersion:1,revision:1,name:'나의 주머니',guides:s.guides,items:definitions(s),draws,
     gathering:[...sites.map(([item,name,qty],i)=>({id:'g'+i,name,guaranteed:[{item,qty}]})),...s.extra.gathering],
@@ -167,9 +187,12 @@ export function mergeFile(s,input,sites,recipes,target={}){
   const remap=a=>({...a,item:map.get(a.item)})
   for(const g of groups.slice(1))for(const v of f[g]){
     const next=structuredClone(v)
-    if(g==='draws'){next.pool=v.pool.map(remap);if(v.bonus)next.bonus=remap(v.bonus)}
+    if(g==='draws'){next.pool=v.pool.map(remap);if(v.bonus)next.bonus=remap(v.bonus);if(v.extras)next.extras=v.extras.map(remap)}
     if(g==='recipes'){next.ingredients=v.ingredients.map(remap);next.product=remap(v.product)}
-    if(g==='gathering')next.guaranteed=v.guaranteed.map(remap)
+    if(g==='gathering')for(const p of [next,...next.places??[]]){
+      p.guaranteed=p.guaranteed.map(remap)
+      if(p.extra)p.extra=remap(p.extra)
+    }
     const existing=local[g].findIndex(a=>same(a,next))
     if(existing>=0){
       target.index=g==='draws'?Number(local[g][existing].id.slice(1)):existing
@@ -184,7 +207,7 @@ export function mergeFile(s,input,sites,recipes,target={}){
       if(cost)stats.locked++
       s.lists.push({name,kind,cost:cost?.amount??0,pool:pool.map(r=>[r.item,r.weight]),
         quantities:Object.fromEntries(pool.map(r=>[r.item,r.qty])),imported:true,
-        ...(bonus?{bonus:bonus.item,bonusQty:bonus.qty}:{}),...(cost?{locked:true,currency:cost.currency}:{})})
+        ...(next.turns?{turns:next.turns}:{}),...(bonus?{bonus:bonus.item,bonusQty:bonus.qty,...(next.extras?{extras:next.extras}:{})}:{}),...(cost?{locked:true,currency:cost.currency}:{})})
     }else s.extra[g].push(next)
   }
   for(const [k,v] of Object.entries(f.guides)){s.guides[k]=v;s.origins[k]='프리셋'}

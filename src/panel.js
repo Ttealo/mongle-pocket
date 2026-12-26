@@ -16,6 +16,7 @@ function render(){
  right=stage(chosen)+'<div class="row">'+badge(type)+'<small>보유 '+bag[chosen]+'개</small></div><h2>'+name+'</h2><p class="description">'+desc+'</p>';
  let n=recipes.findIndex(a=>a[1][chosen]);
  right+=type==='제작품'?button('mix','✦　몽글 공방','btn'):n>=0?button('recipe:'+n,'이 재료로 만들기','btn'):button('explore',type==='재료'?'채집하러 가기':'뽑기 보러 가기','btn')
+ if(type==='재료')right+=action('useMaterial','이 재료로 제작법 찾기')
  }else right='<h2>아직 비어 있어요</h2>'+button('tab:2','채집하러 가기','btn')
  }else{
  let head=[null,p.draw,p.place,p.station][tab],tag=[null,drawTitle(),'직접 선택','확정 제작'][tab];
@@ -27,10 +28,10 @@ function render(){
  right=drawPanel()
  }else if(tab===2){
  let [k,n,q]=nodes[spot];
- right=(nodes.length>5?'<select aria-label="채집 장소" id="location">'+nodes.map((r,i)=>'<option value="'+i+'" '+(i===spot?'selected':'')+'>'+r[1]+'</option>').join('')+'</select>':'')+'<div class="row"><h3>'+n+'</h3><small>무료 · +2 코인</small></div>'+stage(k,94)+'<h2>'+rewardText(nodes[spot][3]||{[k]:q})+'</h2><small>현재 보유 '+(bag[k]||0)+'개</small>'+button('run','채집하기','btn')
+ right=(nodes.length>5?'<select aria-label="채집 장소" id="location">'+nodes.map((r,i)=>'<option value="'+i+'" '+(i===spot?'selected':'')+'>'+r[1]+'</option>').join('')+'</select>':'')+localGatherPanel()+button('run','채집하기','btn')+action('forest','달빛 숲 채집표 보기')
  }else{
  let [k,needs]=recipes[recipe],ok=Object.keys(needs).every(a=>bag[a]>=needs[a]);
- right='<div class="row"><h3>제작법</h3><small>완성품 '+(recipes[recipe][2]||1)+'개</small></div><div class="list">'+recipes.map(([a,,qty,name],i)=>pick('recipe:'+i,a,(name&&name!==items[a][0]?name+' → ':'')+items[a][0],i===recipe?'✓':'',i===recipe)).join('')+'</div><div class="row needs">'+Object.entries(needs).map(([a,q])=>'<div>'+img(a,29)+items[a][0]+' '+(bag[a]||0)+'/'+q+'</div>').join('')+'</div><small>표시한 재료가 소모돼요.</small>'+button(ok?'run':'refill',ok?'제작 시작':'부족한 재료 채집하기','btn')
+ right=action('pickMaterials',img('herb',28)+' 재료 골라 만들기','btn')+recipeLink()+'<div class="row"><h3>제작법</h3><small>완성품 '+(recipes[recipe][2]||1)+'개</small></div><div class="list">'+recipes.map(([a,,qty,name],i)=>pick('recipe:'+i,a,(name&&name!==items[a][0]?name+' → ':'')+items[a][0],i===recipe?'✓':'',i===recipe)).join('')+'</div><div class="row needs">'+Object.entries(needs).map(([a,q])=>'<div>'+img(a,29)+items[a][0]+' '+(bag[a]||0)+'/'+q+'</div>').join('')+'</div><small>표시한 재료가 소모돼요.</small>'+button(ok?'run':'refill',ok?'제작 시작':'부족한 재료 채집하기','btn')
  }}
  app.innerHTML='<header><div class="group logo">'+img('bag',56)+'<div><h1>몽글포켓</h1><div class="sub">MONGLE POCKET</div></div></div><div class="tools"><div class="stat">'+img('coin',30)+coins+'</div>'+button('motion',motion?'✦':'Ⅱ','ico','title="동작 줄이기" aria-label="동작 줄이기" aria-pressed="'+!motion+'"')+button('history','☷','ico','aria-label="획득 기록"')+button('exit','×','ico','aria-label="닫기"')+'</div></header><nav>'+tabs.map((a,i)=>button('tab:'+i,img(tabicons[i],35)+a,i===tab?'on':'','aria-pressed="'+(tab===i)+'"')).join('')+'</nav><div class="content"><div class="left">'+left+'</div><div class="right '+(!tab?'detail':'')+'">'+right+'</div></div>';
  if(tab){let board=$('.scene canvas'),v=scenery(theme,true);board.width=v.width;board.height=v.height;board.getContext('2d').drawImage(v,0,0)}

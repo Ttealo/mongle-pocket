@@ -97,3 +97,26 @@ test('one selected model call, no fallback, no balance or permission fields',asy
  await assert.rejects(requestDraft(api,cmd,'u',defaults(),[]))
  assert.equal(calls.length,1)
 })
+
+test('optional gathering spots and extra guaranteed prizes survive subset, remapping, and a second import',()=>{
+ const f=full(defaults())
+ f.gathering=[{id:'forest',name:'Creek',turns:2,guaranteed:[{item:'herb',qty:1}],extra:{item:'dew',qty:2,chance:20},
+    places:[{name:'Trees',guaranteed:[{item:'mush',qty:1}],extra:{item:'wood',qty:1,chance:50}}]}]
+ f.draws=[{id:'chest',kind:'mixed',name:'Gift',bonus:{item:'key',qty:1},extras:[{item:'stone',qty:2}],
+     pool:[{item:'bell',qty:1,weight:80},{item:'star',qty:1,weight:20}]}]
+ const saved=subset(f,{gathering:['forest'],draws:['chest']})
+ assert.equal(saved.items.length,8)
+ const loaded=act(act(defaults(),'apply',{file:saved}),'apply',{file:saved})
+ assert.equal(loaded.extra.gathering.length,1)
+ assert.equal(loaded.lists.length,5)
+ assert.equal(full(loaded).gathering.at(-1).places[0].extra.item,'wood')
+ const draw=applyCommand(loaded,{kind:'draw',index:4,id:'test-draw',rev:loaded.rev},()=>0)
+ assert.deepEqual(draw.receipt.rewards,{key:1,stone:2,bell:1})
+ for(const [n,extra] of [[.19999,true],[.20,false]]){
+  const r=applyCommand(loaded,{kind:'gather',index:sites.length,id:'test-gather',rev:loaded.rev},()=>n)
+  assert.deepEqual(r.receipt.rewards,extra?{herb:1,dew:2}:{herb:1})
+ }
+ for(const patch of [{turns:0},{turns:6},{extra:{item:'absent',qty:1,chance:50}},{extra:{item:'wood',qty:1,chance:101}},{places:[{name:'Creek',guaranteed:[{item:'herb',qty:1}]}]}]){
+   assert.throws(()=>normalizePreset({...saved,gathering:[{...saved.gathering[0],...patch}]}))
+ }
+})

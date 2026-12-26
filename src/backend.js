@@ -52,6 +52,7 @@ export function start(api,random=Math.random){
   async function handle(packet,user){
     const id=packet.chatId,cmd=packet.command
     if(packet.type==='cards')return {cards:await bridge.list(user,id)}
+    if(packet.type==='query'&&cmd.kind==='prepareBench')return {answer:await bridge.prepareBench(user,id,cmd)}
     if(packet.type==='query'&&cmd.kind==='prepareScene')return {answer:await bridge.prepare(user,id,cmd)}
     const {state,shelf,store,path,chat,read,shelfPath}=await access(user,id)
     if(packet.type==='load')return {state,shelf}
@@ -100,7 +101,7 @@ export function start(api,random=Math.random){
   return api.onFrontendMessage(async(packet,user,session)=>{
     if(!packet||packet.channel!=='mongle-v1'||!user||!session)return
     // Model requests may take minutes. They return proposals only and never hold the save queue.
-    const independent=packet.type==='query'&&['world','suggest','books','profiles','prepareScene'].includes(packet.command?.kind)
+    const independent=packet.type==='query'&&['world','suggest','books','profiles','prepareScene','prepareBench'].includes(packet.command?.kind)
     const key=independent?Symbol():user
     const task=serial(key,()=>handle(packet,user))
     let payload

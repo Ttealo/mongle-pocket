@@ -28,9 +28,10 @@ function detail(file,g,v){
  const qty=r=>esc(name(r.item))+' × '+r.qty
  if(g==='items')return esc(v.description)+(v.appearance?.packId?' · '+esc(packKey(v.appearance)):'')
  if(g==='recipes')return v.ingredients.map(qty).join(' + ')+' → '+qty(v.product)
- if(g==='gathering')return v.guaranteed.map(qty).join(' · ')
+ if(g==='gathering')return placesOf(v).map(p=>esc(p.name)+' · 확정 '+p.guaranteed.map(qty).join(' + ')+
+   (p.extra?' · '+qty(p.extra)+' '+chanceText(p.extra):'')).join('<br>')+' · 장면당 '+(v.turns||1)+'회'
  const total=v.pool.reduce((n,r)=>n+r.weight,0)
- return (v.cost?v.cost.amount+' '+esc(v.cost.currency):'무료')+' / '+(v.bonus?'확정 '+qty(v.bonus)+' + ':'')+
+ return (v.cost?v.cost.amount+' '+esc(v.cost.currency):'무료')+(v.turns>1?' · 장면당 뽑기 '+v.turns+'회':'')+' / '+(v.bonus?'확정 '+[v.bonus,...v.extras??[]].map(qty).join(' + ')+' + ':'')+
  v.pool.map(r=>qty(r)+(v.kind==='choice'?' 선택':' ('+ +(100*r.weight/total).toFixed(2)+'%)')).join(' · ')
 }
 function previewFile(input,mode){
@@ -83,6 +84,12 @@ function creator(){
  '<div class="catalog">'+definitions(state).map(v=>row(img(v.id,32),esc(items[v.id][0]),action('styleItem:'+v.id,'외형 연결'))).join('')+'</div>')
 }
 function itemSelect(id){return '<select id="'+id+'">'+ids.map(k=>option(k,items[k][0])).join('')+'</select>'}
+function placeFields(){
+ const extra=suffix=>row(field('추가 발견 · 1개','<select id="extra'+suffix+'">'+option('','없음')+ids.map(k=>option(k,items[k][0])).join('')+'</select>'),
+  field('확률 (%)','<input id="chance'+suffix+'" type="number" value="20" min="1" max="100">'))
+ return extra('')+field('채팅 장면당 채집 횟수 · 1~5','<input id="turns" type="number" min="1" max="5" value="1">')+
+  '<details><summary>다른 장소도 함께 등록</summary>'+field('두 번째 장소 이름',input('place2'))+field('확정 품목 · 1개',itemSelect('main2'))+extra('2')+'</details>'
+}
 function newContent(g){
  if(g==='draws'){tab=1;render();return editList(true)}
  const icon=field('내장 그림','<select id="baseIcon">'+stockIds.map(k=>option(k,stock[k][0])).join('')+'</select>')
@@ -90,7 +97,7 @@ function newContent(g){
  const html=g==='items'?field('분류','<select id="itemKind">'+option('material','재료')+option('product','제작품')+option('collectible','수집품')+'</select>')+icon+field('설명',input('idesc','',280)):
  (g==='recipes'?row(field('완성품',itemSelect('product')),field('수량',qty)):'')+
  '<b>'+(g==='recipes'?'소모 재료':'획득 아이템')+' · 최대 8종</b><div class="amounts">'+ids.map(k=>field(img(k,24)+esc(items[k][0]),'<input type="number" min="0" max="999" value="0" data-qty="'+k+'">')).join('')+'</div>'
- sheet(groupNames[g]+' 등록',field('이름',input('cname'))+html+action('add:'+g,'이 대화에 등록','btn'),'create')
+ sheet(groupNames[g]+' 등록',field('이름',input('cname'))+html+(g==='gathering'?placeFields():'')+action('add:'+g,'이 대화에 등록','btn'),'create')
 }
 function addContent(g){
  const name=title(byId('cname'))
@@ -99,6 +106,15 @@ function addContent(g){
  else{
   const rows=all('[data-qty]').filter(el=>el.valueAsNumber!==0).map(el=>({item:el.dataset.qty,qty:el.valueAsNumber}))
   file[g]=[g==='recipes'?{id:'new',name,ingredients:rows,product:{item:byId('product'),qty:+byId('resultQty')}}:{id:'new',name,guaranteed:rows}]
+  if(g==='gathering'){
+    const first=file.gathering[0]
+    first.turns=+byId('turns')
+    if(byId('extra'))first.extra={item:byId('extra'),qty:1,chance:+byId('chance')}
+    if(byId('place2')){
+      first.places=[{name:byId('place2'),guaranteed:[{item:byId('main2'),qty:1}],
+        ...(byId('extra2')?{extra:{item:byId('extra2'),qty:1,chance:+byId('chance2')}}:{})}]
+    }
+  }
   const needed=references(g,file[g][0]).map(v=>v.item)
   file.items=definitions(state).filter(v=>needed.includes(v.id))
  }

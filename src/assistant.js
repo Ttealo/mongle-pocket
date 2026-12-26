@@ -99,6 +99,8 @@ export function suggestionFile(data,group,allowed){
     const fallback={family:kit.id,body:kit.b[0],color:'violet',mark:kit.m[0]}
     return {id,name,kind,description,appearance:look&&look.fallback.family===family?look:fallback}
   })}
+  for(const p of data.gathering??[])requireValue(p.extra===undefined&&p.places===undefined&&p.turns===undefined,'AI가 채집 확률이나 기회를 정할 수 없어요.')
+  for(const d of data.draws??[])requireValue(d.turns===undefined&&d.extras===undefined,'AI가 장면 횟수나 추가 지급을 정할 수 없어요.')
   if(group!=='items'){
     requireValue(data[group]?.length,'요청한 목록이 없어요.')
     file[group]=data[group]

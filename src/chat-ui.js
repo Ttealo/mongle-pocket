@@ -25,6 +25,7 @@ function paintCards(){
   detail.textContent=card.label
   status.style.cssText='display:block;color:#84529a;font-weight:bold'
   status.textContent=sceneKinds[card.kind]+' · '+({loading:'준비 중',ready:'목록 보기',failed:'다시 확인',done:'결과 보기'}[card.status]||(card.ai?'열면 서브 AI 1회':'열기'))+' ›'
+  if(card.remaining)status.textContent+=' · '+card.remaining+'회 남음'
   detail.append(status);b.append(icon,detail)
   b.onclick=e=>{e.stopPropagation();open('',card.message,card.key)}
   el.append(b)
@@ -74,7 +75,7 @@ function manualScene(){
  if(existing)return fetchScene({key:existing.key})
  sheet('이 장면에서 시작',field('활동','<select id="sceneKind">'+Object.keys(sceneKinds).map(k=>option(k,sceneKinds[k])).join('')+'</select>')+
  field('장면 한 줄 · 원문 전체는 보내지 않아요',input('manualCue','',300))+'<section id="manualList"></section>'+
- '<small>한 답변에서 한 번만 확정할 수 있어요.</small>'+action('startManual','목록 준비','btn'))
+ '<small>남은 기회는 실행 전에 확인할 수 있어요.</small>'+action('startManual','목록 준비','btn'))
  const update=()=>{
   const k=byId('sceneKind')
   $('#manualList').innerHTML=sourceSelector(k,'manualIndex',state.link.sources[k])
@@ -87,16 +88,18 @@ function fetchScene(opts){
  sheet('장면 준비',stage('bag',82)+'<small>후보를 확인하는 동안에는 재료와 코인을 쓰지 않아요.</small>')
  query({kind:'prepareScene',...opts},previewScene)
 }
-function previewScene(event){
+function previewScene(event,recipeIndex=0,placeIndex=0){
+ selectedRecipe=recipeIndex;selectedPlace=placeIndex
  activeScene=event
  if(event.status==='done')return review(event.receipt)
  const {kind,file,index}=event
- const alternatives='<details '+(file?'':'open')+'><summary>다른 목록 선택</summary>'+sourceSelector(kind,'replace',index,false)+
+ const bench=event.key.startsWith('bench_')
+ const alternatives=bench?action('pickMaterials','재료 다시 고르기'):event.remaining?'':'<details '+(file?'':'open')+'><summary>다른 목록 선택</summary>'+sourceSelector(kind,'replace',index,false)+
  row(action('useStored','저장 목록 사용'),action('retryScene','다시 만들기 · AI 1회'),action('chat','연동 설정'))+'</details>'
  if(!file)return sheet(sceneKinds[kind],'<p>'+esc(event.error||'준비가 중단됐어요. 직접 다시 시도해 주세요.')+'</p>'+alternatives)
- const group=sceneGroup(kind),v=file[group][0]
+ const group=sceneGroup(kind),v=file[group][recipeIndex]
  const item=k=>file.items.find(x=>x.id===k)
- const picture=k=>index===null?pic(itemPicture(item(k)),45):img(k,45)
+ const picture=k=>index===null&&!(kind==='craft'&&k!==v.product.item)?pic(itemPicture(item(k)),45):img(k,45)
  const name=r=>esc(item(r.item).name)+' × '+r.qty
  const line=(r,info)=>row(picture(r.item),'<b>'+name(r)+'</b>',info)
  const cost=v.cost?.amount||0,locked=index!==null&&v.cost&&state.lists[index]?.locked
@@ -104,29 +107,36 @@ function previewScene(event){
  let enabled=true
  if(group==='draws'){
   if(v.bonus)html+=line(v.bonus,badge('확정'))
+  for(const bonus of v.extras??[])html+=line(bonus,badge('확정'))
   const total=v.pool.reduce((n,r)=>n+r.weight,0)
   if(v.kind==='choice'&&v.pool.length>1)html+=field('받을 아이템','<select id="pickScene">'+v.pool.map(r=>option(r.item,item(r.item).name+' × '+r.qty)).join('')+'</select>')
   for(const r of v.pool)html+=line(r,v.kind==='choice'?(v.pool.length>1?'직접 선택':'확정'):+(100*r.weight/total).toFixed(2)+'%')
   html+='<p>'+(cost?'비용 '+cost+' 코인 · 보유 '+coins+' 코인':'무료')+'</p>'
   enabled=!locked&&coins>=cost
+  if(kind==='draw'&&v.turns>1)html+='<small>남은 뽑기 '+(event.remaining??v.turns)+'회 · 한 번씩 확인해요.</small>'
   if(locked)html+=action('unlockScene','뽑기에서 코인 연결')
   else if(!enabled)html+='<small>코인이 부족해요.</small>'
  }else if(kind==='gather'){
-  html+=v.guaranteed.map(r=>line(r,'확정')).join('')+'<small>무료 · 코인 +2</small>'
+  const p=placesOf(v)[placeIndex]
+  html+=placeButtons(v,placeIndex,'choosePlace')+p.guaranteed.map(r=>line(r,'확정')).join('')+
+    (p.extra?line(p.extra,chanceText(p.extra)):'')+'<small>무료 · 코인 +2 · 남은 채집 '+(event.remaining??v.turns??1)+'회</small>'
  }else{
+  if(file.recipes.length>1)html+=choices(file)
   html+='<small>소모할 재료</small>'
   for(const r of v.ingredients){
    const n=bag[r.item]||0
    if(n<r.qty)enabled=false
    html+=line(r,'보유 '+n)
   }
-  html+=line(v.product,badge('완성품'))
+  html+=line(v.product,badge('완성품'))+'<p>'+esc(item(v.product.item).description)+'</p>'
   if(!enabled)html+='<small>재료가 부족해요. 채집 후 다시 열어 주세요.</small>'
  }
- const label=kind==='craft'?'제작 시작':kind==='gather'?'채집하기':v.kind==='choice'?'보상 받기':'1회 뽑기'
- html+='</section><small>이번 장면에서 한 번만 실행합니다. 확정 결과는 다음 일반 답변에 반영돼요.</small>'
+ const label=kind==='craft'?'제작 시작':kind==='gather'?'채집하기':v.kind==='choice'?'보상 받기':cost?cost+'코인으로 1회 뽑기':'1회 뽑기'
+ html+='</section><small>'+(state.link.enabled?'확정 결과는 다음 일반 답변에 반영돼요.':'결과는 이 가방에만 저장돼요.')+'</small>'
+ if(event.receipt)html+='<small>직전 결과 · '+esc(rewardText(event.receipt.rewards))+'</small>'
  sheet(sceneKinds[kind]+' 확인',html+(enabled?action('confirmScene',label,'btn gold'):'')+
- (index===null?action('keepScene','프리셋으로 보관'):'')+alternatives)
+ (index===null&&kind==='craft'?action('keepRecipe','선택한 제작법 저장 · 적용'):'')+
+ (index===null?action('keepScene',kind==='craft'?'전체 제작법 프리셋으로 보관':'프리셋으로 보관'):'')+alternatives,null)
 }
 Object.assign(commands,{
  chat:linkSettings,manualScene,
@@ -160,7 +170,7 @@ Object.assign(commands,{
    if(index===null)for(const v of file.items)if(v.appearance?.packId)pictures[v.id]=pixelsOf(itemPicture(v))
    const pick=$('#pickScene')?.value||file.draws[0]?.pool[0].item
    tab=kind==='gather'?2:kind==='craft'?3:1
-   send({kind:'runScene',key,version,pick,pictures,libraryRev:shelf.rev},(receipt,before)=>{
+   send({kind:'runScene',key,version,recipe:file.recipes[selectedRecipe]?.id,place:selectedPlace,pick,pictures,libraryRev:shelf.rev},(receipt,before)=>{
     refreshCards();showReceipt(receipt,before)
    })
  }

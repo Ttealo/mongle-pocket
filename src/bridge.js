@@ -1,6 +1,6 @@
 import {parseCue,cleanHistory,sceneTag,summaryOf,sceneList,generateScene,sceneKinds} from './scenes.js'
 import {check,applyCommand,sites,recipes} from './engine.js'
-import {mergeFile,short} from './catalog.js'
+import {mergeFile,short,subset} from './catalog.js'
 
 const sourceKey=async m=>{
   const bytes=new TextEncoder().encode(JSON.stringify([m.id,m.chat_id,m.branch_id,m.swipe_id,m.content]))
@@ -28,13 +28,16 @@ export function makeBridge(api,access,serial,random){
     for(const e of link.events){
       if(!await validSource(e,rows))continue
       const {key,label,message,kind,status,index}=pendingView(e,inflight.has(jobKey(user,e.key)))
-      cards.push({key,label,message,kind,status,index,ai:status==='new'&&link.sources[kind]==null&&!!link.profile})
+      cards.push({key,label,message,kind,status,index,remaining:e.remaining,ai:status==='new'&&link.sources[kind]==null&&!!link.profile})
     }
     return cards
   }
   function append(link,event){
     link.events.unshift(event)
-    link.events.length=Math.min(20,link.events.length)
+    if(link.events.length>20){
+      const expired=link.events.pop()
+      if(expired.remaining)link.used.push(expired.key)
+    }
     return event
   }
   function stop(user,id){
@@ -61,6 +64,7 @@ export function makeBridge(api,access,serial,random){
       const key=jobKey(user,event.key)
       if(event.status==='done')return {answer:event}
       if(cmd.auto&&(link.mode!=='auto'||cmd.epoch!==link.epoch||event.status!=='new'))return {answer:event}
+      if(event.remaining!=null)return {answer:event}
       if(inflight.has(key))return {promise:inflight.get(key).promise}
       if(cmd.index===undefined&&!cmd.retry&&event.status!=='new')return {answer:pendingView(event,false)}
       const index=cmd.retry?null:cmd.index!==undefined?cmd.index:link.sources[event.kind]
@@ -92,7 +96,7 @@ export function makeBridge(api,access,serial,random){
           check(next.enabled&&live&&live.version===event.version&&next.epoch===link.epoch&&
             await validSource(live,await recent(id)),'장면이나 설정이 변경되어 요청을 중단했어요.')
           if(latest.shelf.rev!==shelf.rev||JSON.stringify(state.packs)!==JSON.stringify(latest.state.packs)){
-            for(const v of file?.items??[])if(v.appearance?.packId)v.appearance=v.appearance.fallback
+            for(const v of file?.items??[])if(v.id.startsWith('new')&&v.appearance?.packId)v.appearance=v.appearance.fallback
           }
           if(file&&!controller.signal.aborted){live.file=file;live.status='ready'}
           else{live.status='failed';live.error=error||'준비 시간이 지났어요.'}
@@ -108,9 +112,58 @@ export function makeBridge(api,access,serial,random){
     notify(user,id)
     return answer
   }
+  // One saved recipe sheet per chat. Preparing a sheet never spends a scene use.
+  async function prepareBench(user,id,cmd){
+    const key=jobKey(user,'bench:'+id)
+    const task=await transaction(user,id,async({state,shelf})=>{
+      const {selected}=cmd,link=state.link
+      check(validId(cmd.id)&&cmd.rev===state.rev,'가방을 다시 열어 주세요.')
+      check(link.profile,'채팅 연동 설정에서 서브 연결을 저장하세요.')
+      check(Array.isArray(selected)&&selected.length>=1&&selected.length<=3&&new Set(selected).size===selected.length,'재료를 1~3종 선택하세요.')
+      const origin=cmd.receiptId?state.history.find(r=>r.id===cmd.receiptId&&r.kind==='gather'):null
+      if(cmd.receiptId)check(origin,'채집 기록을 찾지 못했어요.')
+      if(origin?.source)check(link.enabled&&await validSource(origin.source,await recent(id)),'채집 장면이 바뀌었어요. 가방에서 다시 시작하세요.')
+      const label=short(cmd.label||'선택한 재료로 만들기',200)
+      const signature=JSON.stringify([selected,label,origin?.id,state.rev])
+      const job=inflight.get(key)
+      if(job){
+        check(job.signature===signature,'다른 제작법을 준비하고 있어요.')
+        return {promise:job.promise}
+      }
+      const event={key:'bench_'+cmd.id,kind:'craft',index:null,selected,label,version:1,status:'ready',origin:origin?.source}
+      if(link.bench?.key===event.key)return {answer:link.bench}
+      const controller=new AbortController()
+      const run=async()=>{
+        const timer=setTimeout(()=>controller.abort(),90000)
+        try{
+          event.file=await generateScene(api,user,state,shelf,event,controller.signal)
+          return await transaction(user,id,async latest=>{
+            const next=latest.state.link
+            check(!controller.signal.aborted&&latest.state.rev===state.rev&&next.epoch===link.epoch&&latest.shelf.rev===shelf.rev,
+              '설정이나 보관함이 바뀌었어요. 다시 열어 주세요.')
+            if(event.origin)check(await validSource(event.origin,await recent(id)),'원래 장면을 다시 확인하세요.')
+            next.bench=event
+            await latest.save(latest.state)
+            return event
+          })
+        }catch(e){
+          if(/^[가-힣]/.test(e.message))throw e
+          throw Error('제작법을 만들지 못했어요. 서브 연결과 응답 형식을 확인하세요.')
+        }finally{clearTimeout(timer)}
+      }
+      const promise=run().finally(()=>inflight.delete(key))
+      inflight.set(key,{id,user,controller,promise,signature})
+      return {promise}
+    })
+    return task.promise??task.answer
+  }
   async function execute(state,cmd,shelf,id){
-    const link=state.link,event=link.events.find(e=>e.key===cmd.key)
-    check(link.enabled&&event&&await validSource(event,await recent(id)),'현재 장면에서만 실행할 수 있어요.')
+    const link=state.link,bench=!!link.bench&&cmd.key===link.bench.key
+    const event=bench?link.bench:link.events.find(e=>e.key===cmd.key)
+    const source=bench?event.origin:event
+    check(event&&(!source||(link.enabled&&await validSource(source,await recent(id)))),'현재 장면에서만 실행할 수 있어요.')
+    const previous=state.history.find(h=>h.id===cmd.id)
+    if(previous)return {state,receipt:previous,replay:true}
     if(event.status==='done')return {state,receipt:event.receipt,replay:true}
     check(event.status==='ready'&&cmd.version===event.version&&!link.used.includes(event.key),'최신 목록을 다시 열어 주세요.')
     const kind=event.kind==='reward'?'draw':event.kind
@@ -118,10 +171,20 @@ export function makeBridge(api,access,serial,random){
     const work=structuredClone(state)
     if(index===null){
       const target={}
-      mergeFile(work,event.file,sites,recipes,target)
+      let file=event.file
+      if(kind==='craft'){
+        const selected=cmd.recipe??(file.recipes.length===1?file.recipes[0].id:null)
+        check(file.recipes.some(r=>r.id===selected),'만들 제작법을 선택하세요.')
+        file=subset(file,{recipes:[selected]})
+      }
+      mergeFile(work,file,sites,recipes,target)
+      if(kind==='craft')for(const r of file.recipes[0].ingredients){
+        check(target.map.get(r.item)===r.item,'재료 정보가 바뀌었어요. 새 제작법을 준비하세요.')
+      }
       index=target.index
       if(kind==='draw'&&work.lists[index].kind==='choice')pick=work.lists[index].pool[0][0]
-      for(const item of event.file.items){
+      for(const item of file.items){
+        if(kind==='craft'&&item.id!==file.recipes[0].product.item)continue
         const local=target.map.get(item.id)
         if(!item.appearance?.packId||work.art[local])continue
         const data=cmd.pictures?.[item.id]
@@ -131,7 +194,7 @@ export function makeBridge(api,access,serial,random){
     }else{
       check(JSON.stringify(sceneList(state,kind,index))===JSON.stringify(event.file),'목록이 바뀌었어요. 다시 선택해 주세요.')
     }
-    const result=applyCommand(work,{kind,index,pick,id:cmd.id,rev:cmd.rev},random,shelf)
+    const result=applyCommand(work,{kind,index,pick,place:cmd.place,id:cmd.id,rev:cmd.rev},random,shelf)
     check(!result.replay,'실행 기록을 다시 확인하세요.')
     const after=result.state
     if(event.index===null){
@@ -153,10 +216,19 @@ export function makeBridge(api,access,serial,random){
       after.extra.gathering.length=state.extra.gathering.length
       after.extra.recipes.length=state.extra.recipes.length
     }
-    const done=after.link.events.find(e=>e.key===cmd.key)
-    done.status='done';done.receipt=result.receipt;delete done.file
-    after.link.used.push(event.key)
-    result.receipt.source={message:event.message,key:event.key}
+    const done=bench?after.link.bench:after.link.events.find(e=>e.key===cmd.key)
+    const limit=event.kind==='gather'?event.file.gathering[0].turns:event.kind==='draw'?event.file.draws[0].turns:1
+    const left=(event.remaining??limit??1)-1
+    if(left>0){
+      done.remaining=left
+      done.version++
+      result.receipt.remaining=left
+    }else{
+      done.status='done';delete done.file;delete done.remaining
+      if(!bench)after.link.used.push(event.key)
+    }
+    if(source)result.receipt.source={message:source.message,key:source.key}
+    done.receipt=result.receipt
     if(event.kind==='reward')result.receipt.kind='reward'
     return result
   }
@@ -229,5 +301,5 @@ export function makeBridge(api,access,serial,random){
   })
   api.on?.('GENERATION_ENDED',(p,u)=>ended(p,u).catch(()=>{}))
   api.on?.('GENERATION_STOPPED',(p,u)=>{const k=jobKey(u,p.generationId);turns.delete(k);started.delete(k)})
-  return {list,prepare,execute,notify,stop}
+  return {list,prepare,prepareBench,execute,notify,stop}
 }

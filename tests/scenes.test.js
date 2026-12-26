@@ -256,3 +256,160 @@ test('activity generation keeps the original budget for other profiles and rejec
   assert.equal((await f.get()).history.length,0)
  }
 })
+
+const garden={name:'Garden',places:['Stream','Grove'],items:['Leaf','Drop','Cap','Twig'].map(name=>({name,family:'herb'}))}
+const proposals={name:'Crafts',items:['Ink','Brooch','Purse'].map((name,i)=>({
+ name,family:['potion','jewel','bag'][i],ingredients:[{item:'M1',qty:1},{item:'M2',qty:1}]
+}))}
+async function requestBench(f,selected,more={}){
+ return f.request('query',{kind:'prepareBench',rev:(await f.get()).rev,selected,...more})
+}
+test('a two-place scene keeps its remaining uses on restart, and cannot reroll a stale confirmation',async()=>{
+ let rolls=0
+ const f=fixture(()=>{rolls++;return .2})
+ await f.configure()
+ f.generate(async()=>JSON.stringify(garden))
+ await f.finish(await f.prompt())
+ const [card]=(await f.request('cards')).cards
+ const event=await f.prepare(card.key)
+ assert.equal(event.status,'ready')
+ assert.equal(rolls,0)
+ const cmd={key:event.key,version:event.version,place:0}
+ assert.equal((await f.commit('runScene',{...cmd,place:2})).ok,false)
+ const first=await f.commit('runScene',cmd)
+ assert.equal(first.receipt.remaining,1)
+ assert.deepEqual(first.receipt.rewards,{item0:1})
+ assert.equal(first.state.extra.items[0].name,'Leaf')
+ f.restart()
+ assert.equal((await f.commit('runScene',cmd)).ok,false)
+ const again=await f.prepare(card.key,{retry:true})
+ assert.equal(again.remaining,1)
+ assert.equal(f.calls.length,1)
+ const last=await f.commit('runScene',{...cmd,version:again.version,place:1})
+ assert.equal(last.state.link.events[0].status,'done')
+ assert.deepEqual(last.receipt.rewards,{item1:1,item2:1})
+ assert.deepEqual(last.state.extra.items.map(x=>x.name),['Leaf','Cap','Twig'])
+ assert.equal((await f.commit('runScene',cmd)).replay,true)
+ assert.equal(rolls,2)
+})
+test('gather → explicit ingredients → one of three recipes → chat sends only confirmed facts once',async()=>{
+ const f=fixture()
+ await f.configure('auto')
+ f.generate(async()=>JSON.stringify(garden))
+ await f.finish(await f.prompt())
+ const [{key,version}]=(await f.get()).link.events
+ const gather=await f.commit('runScene',{key,version})
+ f.generate(async()=>JSON.stringify(proposals))
+ const opts={receiptId:gather.receipt.id}
+ const {answer}=await requestBench(f,['item1','item0'],opts)
+ const input=JSON.parse(f.calls[1].messages[1].content)
+ assert.deepEqual(input.inventory.map(v=>v.name),['Drop','Leaf'])
+ assert.equal(answer.file.recipes.length,3)
+ assert.deepEqual((await f.get()).bag,gather.state.bag)
+ f.restart()
+ const e=(await f.get()).link.bench
+ assert.equal(f.calls.length,2)
+ const cmd={key:e.key,version:e.version}
+ assert.equal((await f.commit('runScene',cmd)).ok,false)
+ assert.equal((await f.commit('runScene',{...cmd,recipe:'outside'})).ok,false)
+ const r=await f.commit('runScene',{...cmd,recipe:'recipe1'})
+ assert.ok(r.ok,r.error)
+ assert.deepEqual(r.receipt.spent,{item1:1,item0:1})
+ assert.equal(r.state.bag.item2,1)
+ assert.equal(r.state.extra.items[2].name,'Brooch')
+ assert.equal(r.state.extra.items.length,3)
+ assert.equal(r.state.link.events[0].remaining,1)
+ assert.equal((await f.commit('runScene',{...cmd,recipe:'recipe2'})).replay,true)
+ const next=await f.prompt()
+ assert.match(next.text,/Leaf.*Drop.*Brooch/)
+ assert.doesNotMatch(next.text,/Ink|Purse/)
+ assert.match(next.text,/"held":\[\["Brooch",1\]\]/)
+ await f.finish(next,'OK')
+ assert.doesNotMatch((await f.prompt()).text,/Brooch/)
+})
+test('manual bench rejects invalid choices before the call, and invalid output before any debit',async()=>{
+ const f=fixture()
+ await f.configure('manual',{},false)
+ for(const keys of [[],['dew','dew'],['p010'],['herb','dew','wood','berry'],['absent']]){
+  assert.equal((await requestBench(f,keys)).ok,false)
+ }
+ assert.equal(f.calls.length,0)
+ f.generate(async()=>JSON.stringify(proposals))
+ assert.equal((await requestBench(f,['herb'])).ok,false)
+ const prepared=await requestBench(f,['herb','dew'])
+ assert.ok(prepared.ok)
+ const e=prepared.answer
+ const action=await f.commit('runScene',{key:e.key,version:e.version,recipe:'recipe2'})
+ assert.ok(action.ok)
+ assert.equal(action.state.bag.herb,2)
+ assert.equal(action.state.bag.dew,1)
+ assert.equal(action.state.link.pending.length,0)
+})
+test('two concurrent ingredient requests share one call and reject a stale response',async()=>{
+ const f=fixture()
+ await f.configure()
+ let release
+ f.generate(()=>new Promise(resolve=>release=resolve))
+ const first=requestBench(f,['dew','herb']),other=requestBench(f,['dew','herb'])
+ await wait()
+ assert.equal(f.calls.length,1)
+ await f.commit('gather',{index:0})
+ release(JSON.stringify(proposals))
+ assert.equal((await first).ok,false)
+ assert.equal((await other).ok,false)
+ assert.equal((await f.get()).link.bench,undefined)
+})
+
+test('paid stored list uses one charge per confirmation and never replenishes on relinking',async()=>{
+ const f=fixture()
+ await f.commit('list',{index:4,list:{name:'Garden',cost:3,kind:'mixed',bonus:'wood',extras:[{item:'dew',qty:2}],pool:[['star',1]],turns:2}})
+ assert.ok((await f.configure('semi',{draw:4})).ok)
+ await f.finish(await f.prompt(),tag('draw'))
+ const [card]=(await f.request('cards')).cards
+ const event=await f.prepare(card.key)
+ const cmd={key:event.key,version:event.version}
+ const paid=await f.commit('runScene',cmd)
+ assert.ok(paid.ok,paid.error)
+ assert.equal(paid.state.coins,117)
+ assert.deepEqual(paid.receipt.rewards,{wood:1,dew:2,star:1})
+ assert.equal(paid.receipt.remaining,1)
+ assert.equal((await f.commit('runScene',cmd)).ok,false)
+ assert.equal((await f.request('cards')).cards[0].remaining,1)
+ await f.configure('semi',{},false)
+ await f.configure()
+ assert.equal(await f.prepare(null,{manual:true,message:card.message,label:'again',activity:'draw',index:4}),undefined)
+ assert.equal((await f.get()).coins,117)
+ assert.equal(f.calls.length,0)
+})
+test('a recipe tied to a gathering receipt cannot commit on a different swipe',async()=>{
+ const f=fixture()
+ await f.configure('auto',{gather:0})
+ await f.finish(await f.prompt())
+ const [e]=(await f.get()).link.events
+ const got=await f.commit('runScene',{key:e.key,version:e.version})
+ f.generate(async()=>JSON.stringify(proposals))
+ const {answer}=await requestBench(f,['herb','dew'],{receiptId:got.receipt.id})
+ f.rows[0].swipe_id=1
+ assert.equal((await f.commit('runScene',{key:answer.key,version:1,recipe:'recipe0'})).ok,false)
+ assert.deepEqual((await f.get()).bag,got.state.bag)
+ assert.doesNotMatch((await f.prompt()).text,/새싹풀/)
+})
+test('a suggested recipe using a permitted graphic keeps only the chosen item and frozen pixels',async()=>{
+ const f=fixture()
+ await f.configure()
+ const pack={format:'mongle-art',schemaVersion:1,name:'Garden',packId:'kit',revision:1,parts:[
+   {id:'tiny',slot:'icon',family:'jewel',name:'Charm',tags:['pink'],art:{type:'rgba',source:'ff00aaff'.repeat(1024)}}]}
+ await f.request('query',{kind:'shelf',file:pack,libraryRev:0,rev:(await f.get()).rev})
+ await f.commit('pack',{manual:['tiny'],ai:['tiny'],libraryRev:1,index:0})
+ f.generate(async()=>JSON.stringify({...proposals,items:proposals.items.map(v=>({...v,art:'A1'}))}))
+ const {answer}=await requestBench(f,['herb','dew'])
+ const second=answer.file.items.find(v=>v.name==='Brooch')
+ assert.equal(second.appearance.partId,'tiny')
+ assert.equal(answer.file.items.find(v=>v.name==='Ink').appearance.packId,undefined)
+ const pixels=pack.parts[0].art.source
+ assert.ok(!JSON.stringify(f.calls).includes(pixels))
+ const action=await f.commit('runScene',{key:answer.key,version:1,recipe:'recipe1',pictures:{[second.id]:pixels},libraryRev:1})
+ assert.ok(action.ok,action.error)
+ assert.equal(action.state.art.item0,pixels)
+ assert.equal(action.state.extra.items.length,1)
+})

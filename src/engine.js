@@ -37,7 +37,21 @@ export function validateList(input,allowed=ids) {
     return [id,input.kind==='choice'?1:weight]
   })
   const list={name:input.name.trim(),kind:input.kind,cost:input.cost,pool}
-  if(input.kind==='mixed'){check(allowed.includes(input.bonus));list.bonus=input.bonus}
+  if(input.turns!==undefined){
+    check(whole(input.turns,1,5),'장면당 1~5회를 선택하세요.')
+    list.turns=input.turns
+  }
+  if(input.kind==='mixed'){
+    check(allowed.includes(input.bonus));list.bonus=input.bonus
+    if(input.extras){
+      const fixed=new Set([list.bonus])
+      check(Array.isArray(input.extras)&&input.extras.length<=7)
+      list.extras=input.extras.map(({item,qty})=>{
+        check(allowed.includes(item)&&!fixed.has(item)&&whole(qty,1,999),'확정 품목과 수량을 확인하세요.')
+        fixed.add(item);return {item,qty}
+      })
+    }
+  }
   return list
 }
 export function roll(pool,random){
@@ -130,13 +144,18 @@ export function applyCommand(previous,cmd,random=Math.random,shelf=null) {
     if(kind==='gather'){
       check(whole(index,0,sites.length+state.extra.gathering.length-1))
       if(index>=sites.length){
-        const node=state.extra.gathering[index-sites.length]
+        const row=state.extra.gathering[index-sites.length]
+        const places=[row,...row.places??[]],slot=cmd.place??0
+        check(whole(slot,0,places.length-1),'채집 장소를 다시 선택하세요.')
+        const node=places[slot]
         label=node.name
         for(const v of node.guaranteed)give(v.item,v.qty)
+        const extra=node.extra
+        if(extra&&(extra.chance===100||roll([[true,extra.chance],[false,100-extra.chance]],random)))give(extra.item,extra.qty)
         delta=2
       }else{
-      const [key,name,n]=sites[index]
-      label=name;give(key,n);delta=2
+        const [key,name,n]=sites[index]
+        label=name;give(key,n);delta=2
       }
     }else if(kind==='craft'){
       check(whole(index,0,recipes.length+state.extra.recipes.length-1))
@@ -155,6 +174,7 @@ export function applyCommand(previous,cmd,random=Math.random,shelf=null) {
       check(state.coins>=list.cost,'코인이 부족해요. 채집하면 코인을 얻을 수 있어요.')
       label=list.name;delta=list.cost?-list.cost:0
       if(list.bonus)give(list.bonus,list.bonusQty)
+      for(const v of list.extras??[])give(v.item,v.qty)
       if(list.kind==='choice'||list.kind==='gift'){
         check(list.pool.some(([key])=>key===cmd.pick));give(cmd.pick,list.quantities?.[cmd.pick])
       }else {const k=roll(list.pool,random);give(k,list.quantities?.[k])}
