@@ -1,0 +1,42 @@
+.layer:has(.workshop){padding:14px}
+.workshop{width:min(790px,100%);gap:15px;max-width:100%;min-width:0;align-self:safe center;animation:none}
+.workhead{display:flex;gap:10px;align-items:center}
+.workhead h2{font-size:24px;letter-spacing:-1.4px}
+.kinds{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+.kit,.mark,.shape{display:flex;flex-direction:column;align-items:center;font-size:12px;gap:1px;padding:4px 0 6px;border:2px solid transparent;border-radius:11px;color:var(--ink);min-width:0}
+.kit{background:var(--soft)}
+.kit.on,.mark.on,.shape.on{border-color:var(--deep);background:var(--tint);color:var(--deep);box-shadow:0 2px 0 var(--deep)}
+.workgrid{display:grid;grid-template-columns: .86fr 1.14fr;gap:18px}
+.view,.controls{border:2px solid var(--line);border-radius:16px;background:#fffbef;padding:13px;min-width:0;display:flex;flex-direction:column;gap:12px;justify-content:space-between}
+.view .art{height:214px}
+.view h3{font-size:16px}
+.outputs,.options{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.outputs .mini{flex:1;background:var(--tint);border-radius:8px;font-size:13px;font-weight:850;padding:7px}
+.controls{gap:8px;padding:12px 16px}
+.pickrow h3{font-size:13px;color:var(--muted);text-align:left;margin:0 0 4px}
+.shape,.mark{flex:1;background:var(--bg);font-size:12px;font-weight:750}
+.shape{flex-direction:row;justify-content:center;gap:3px;padding:6px 0}
+.palette{width:32px;height:32px;border:2px solid var(--ink);border-radius:10px;box-shadow:inset 0 3px 0 #ffffff8a,inset 0 -4px #0001;color:white;text-shadow:0 1px 3px #371338;font-size:16px;font-weight:1000}
+.palette.on{outline:2px solid var(--deep);outline-offset:2px}
+.controls .mini{font-size:13px}
+.workbottom .btn{width:53%}
+.importBox{display:grid;text-align:left;gap:4px}
+.importBox textarea{font:12px/1.5 Consolas,monospace;resize:vertical;color:var(--ink);width:100%;height:130px;border:2px solid var(--line);border-radius:7px;padding:6px}
+#message{color:#aa3845;font-size:12px}
+@media(max-width:760px){
+ .workshop{width:min(445px,100%);padding:11px 11px 18px;gap:10px}
+ .kinds{grid-template-columns:repeat(6,1fr)}
+ .kit{font-size:11px;padding:1px 0 3px}.kit img{width:31px}
+ .workgrid{grid-template-columns:100%;gap:9px}
+ .view{display:grid;grid-template-columns:34% 1fr;align-items:center;gap:4px 8px;padding:7px}
+ .view h3{font-size:14px}.view .art{height:102px;grid-row:span 2}.art img{width:92px}
+ .controls{padding:7px 10px;gap:5px}
+ .shape img,.mark img{width:34px}.shape{padding:1px}.shape,.mark{font-size:11px}
+ .palette{width:min(8vw,32px);height:min(8vw,32px)}
+ .workbottom .btn{font-size:13px;width:64%}
+ .workhead h2{font-size:20px}.workbottom .mini{font-size:12px}
+ .layer:has(.workshop){padding:6px}
+ .outputs .mini{font-size:11px;padding:6px 1px}
+ .importBox textarea{height:105px}
+}
+@media(max-width:360px){.shape img{width:26px}.shape{gap:0}.kit span,.mark span,.shape{font-size:10px}.controls{padding:7px}.workshop{padding:11px 7px 17px}.options{gap:3px}}

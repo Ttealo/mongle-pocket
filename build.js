@@ -1,0 +1,11 @@
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+const read=name=>readFileSync('src/'+name,'utf8').replaceAll('\r\n','\n')
+const strip=source=>source.replace(/^export /gm,'')
+const css=['ui.css','studio.css','extension.css'].map(read).join('\n')
+const pieces=['pixels','world','parts','details','workshop','panel','actions'].map(k=>read(k+'.js'))
+const ui=read('frontend.js').replace('// @views',()=>pieces.join('\n')).replace('// @style',()=> 'const styles='+JSON.stringify(css))
+mkdirSync('dist',{recursive:true})
+const engine=read('engine.js')
+const shared=engine.slice(engine.indexOf('export const sites'),engine.indexOf('export function roll'))
+writeFileSync('dist/frontend.js',[strip(shared),strip(read('items.js')),ui].join('\n'))
+writeFileSync('dist/backend.js',read('engine.js')+'\n'+read('backend.js').replace(/^import .*\n/,''))

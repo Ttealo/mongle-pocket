@@ -1,0 +1,12 @@
+{
+  "identifier": "mongle_pocket",
+  "name": "몽글포켓",
+  "version": "0.1.0",
+  "author": "Ttealo",
+  "description": "대화별 픽셀 가방에서 뽑기, 채집, 제작과 아이콘 꾸미기를 즐겨 보세요.",
+  "github": "https://github.com/Ttealo/mongle-pocket",
+  "permissions": ["chats", "ui_panels"],
+  "entry_backend": "dist/backend.js",
+  "entry_frontend": "dist/frontend.js",
+  "minimum_lumiverse_version": "1.3.0"
+}

@@ -1,0 +1,43 @@
+:host{display:block;position:relative;width:100%;height:100%;isolation:isolate;color-scheme:light}
+.screen{height:100%;position:relative;isolation:isolate;overflow:hidden;line-height:1.45;border-radius:22px;display:block}
+main{width:100%;height:100%;overflow:auto;padding:14px;scrollbar-width:thin}
+main>.panel,footer{max-width:790px;margin-inline:auto}
+footer{background:#2c2048}
+button,input,select{font-family:inherit}
+select,input{min-width:0;max-width:100%;padding:7px;background:#fff9ec;color:var(--ink);border:2px solid var(--line);border-radius:8px;font-size:14px}
+select{width:100%;text-overflow:ellipsis}
+.layer{align-items:safe center;overflow:auto}
+.panel.dialog{max-height:100%;overflow-y:auto;box-shadow:inset 0 -6px var(--edge)}
+.dialog.workshop{max-height:none}
+.editor{width:min(470px,100%)}
+.editor label{display:flex;gap:6px;text-align:left;align-items:center;justify-content:space-between}
+.editor label>*{width:65%}
+.editor .weights{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px}
+.weights label{font-size:12px;gap:3px}
+.weights label input{width:52px;padding:4px}
+.weights img{width:23px}
+.weights label span{flex:1}
+.claimed{background:var(--soft);padding:8px;border-radius:8px}
+.loading{color:var(--ink);text-align:center;background:var(--bg);padding:28px;border-radius:18px}
+.working{opacity:.85}
+.right .pick{padding-top:3px;padding-bottom:3px}
+.right .list{max-height:217px;overflow:auto;padding:3px}
+.logitem{display:flex;align-items:center;gap:9px;padding:8px;text-align:left;background:var(--bg);border-radius:10px}
+.logitem{width:100%}
+.logitem span{flex:1}
+.logitem small{display:block}
+@media(max-width:680px){
+ main{padding:5px;width:100%}
+ footer{flex-wrap:wrap;gap:2px}
+ footer button{padding:7px}
+ .tools{gap:3px}
+ .ico{width:28px;height:30px}
+ .stat{font-size:12px;padding-right:5px}
+ .logo img{width:33px}
+ h1{font-size:19px}
+ .sub{display:none}
+ .editor .weights{grid-template-columns:1fr}
+ .screen{border-radius:0}
+ .left>.row>small{margin-right:26px}
+}
+@media(max-width:375px){.stat img{width:21px}.logo img{width:26px}.tools .ico{width:25px}h1{font-size:17px}}
